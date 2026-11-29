@@ -4,20 +4,30 @@
 //    키가 없는 팀원 컴퓨터에서는 이 샘플이 대신 보여요.
 
 // OTT 목록: id는 코드에서 쓰는 이름, name은 화면에 보이는 이름
+// color: 카드 테두리·그라데이션에 쓰는 대표색
+// badge: 줄 맨 앞 이름표 색 (bg 배경, fg 글자, accent 이름표 아래 줄무늬)
+//        로고 모양은 따라 그리지 않고, 각 서비스의 대표 색만 써서 한눈에 알아보게 함
 export const PLATFORMS = [
-    { id: 'netflix', name: '넷플릭스', color: '#e50914' },
-    { id: 'tving',   name: '티빙',     color: '#ff153c' },
-    { id: 'disney',  name: '디즈니+',  color: '#1f80e0' },
-    { id: 'wavve',   name: '웨이브',   color: '#1351f9' },
-    { id: 'watcha',  name: '왓챠',     color: '#ff0558' },
+    { id: 'netflix', name: '넷플릭스', color: '#e50914', badge: { bg: '#000000', fg: '#e50914', accent: '#e50914' } },
+    { id: 'tving',   name: '티빙',     color: '#ff153c', badge: { bg: '#ff153c', fg: '#000000', accent: 'linear-gradient(90deg, #ffffff 0 50%, #00d2e6 50% 100%)' } },
+    { id: 'disney',  name: '디즈니+',  color: '#1f80e0', badge: { bg: 'linear-gradient(135deg, #040714, #0d3a8c 70%, #1f80e0)', fg: '#ffffff', accent: '#4fb3ff' } },
+    { id: 'wavve',   name: '웨이브',   color: '#1351f9', badge: { bg: '#1351f9', fg: '#ffffff', accent: '#7ea2ff' } },
+    { id: 'watcha',  name: '왓챠',     color: '#ff0558', badge: { bg: '#ff0558', fg: '#ffffff', accent: '#ffd1df' } },
 ];
+
+// 시기 태그는 올해를 기준으로 정함: 최신작 = 올해와 작년, 그 앞은 2020년부터 재작년까지
+// (서버 api_jongwon.js 의 eraTags 와 같은 규칙)
+export function eraTags() {
+    const y = new Date().getFullYear();
+    return ['최신작', `2020~${y - 2}`, '2019 이전'];
+}
 
 // 화면에 보여줄 해시태그 묶음
 export const TAG_GROUPS = [
     { key: 'genres',  name: '장르', tags: ['액션', '스릴러', '로맨스', '코미디', '드라마', 'SF·판타지', '공포', '범죄', '예능', '애니'] },
     { key: 'moods',   name: '기분', tags: ['가볍게', '긴장감', '반전', '감동', '설렘', '힐링'] },
     { key: 'country', name: '국가', tags: ['한국', '영미권', '유럽', '일본'] },
-    { key: 'era',     name: '시기', tags: ['최신작', '2020~2022', '2019 이전'] },
+    { key: 'era',     name: '시기', tags: eraTags() },
 ];
 
 // [제목, 연도, 종류, OTT, 장르들, 기분들, 국가, 한 줄 소개]
@@ -99,9 +109,10 @@ const RAW = [
 
 // 연도를 보고 '시기' 태그를 정해주는 함수
 function eraOf(year) {
-    if (year >= 2023) return '최신작';
-    if (year >= 2020) return '2020~2022';
-    return '2019 이전';
+    const [recent, middle, old] = eraTags();
+    if (year >= new Date().getFullYear() - 1) return recent;
+    if (year >= 2020) return middle;
+    return old;
 }
 
 // 배열 한 줄을 쓰기 편한 객체로 바꿔서 내보내기

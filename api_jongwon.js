@@ -43,9 +43,15 @@ const TAGS = {
     genres:  ['액션', '스릴러', '로맨스', '코미디', '드라마', 'SF·판타지', '공포', '범죄', '예능', '애니'],
     moods:   ['가볍게', '긴장감', '반전', '감동', '설렘', '힐링'],
     country: ['한국', '영미권', '유럽', '일본'],
-    era:     ['최신작', '2020~2022', '2019 이전'],
+    era:     eraTags(),
 };
 const GROUPS = Object.keys(TAGS);
+
+// 시기 태그는 올해를 기준으로 정함: 최신작 = 올해와 작년, 그 앞은 2020년부터 재작년까지
+// (public/components/search_jongwon/data.js 의 eraTags 와 같은 규칙)
+function thisYear() { return new Date().getFullYear(); }
+function eraTags() { return ['최신작', `2020~${thisYear() - 2}`, '2019 이전']; }
+function tagsOf(group) { return group === 'era' ? eraTags() : TAGS[group]; }
 
 // TMDB 장르 번호 → 우리 해시태그 (받아온 작품에 태그를 붙일 때 사용)
 const GENRE_TAG = {
@@ -115,11 +121,19 @@ const COUNTRY_PARAMS = {
 };
 
 function eraOf(year) {
-    if (year >= 2023) return '최신작';
-    if (year >= 2020) return '2020~2022';
-    return '2019 이전';
+    const [recent, middle, old] = eraTags();
+    if (year >= thisYear() - 1) return recent;
+    if (year >= 2020) return middle;
+    return old;
 }
-const ERA_RANGE = { '최신작': ['2023-01-01', null], '2020~2022': ['2020-01-01', '2022-12-31'], '2019 이전': [null, '2019-12-31'] };
+// 시기 태그 → 날짜 범위 [시작, 끝] (null = 제한 없음)
+function eraRange(tag) {
+    const [recent, middle] = eraTags();
+    const y = thisYear();
+    if (tag === recent) return [`${y - 1}-01-01`, null];
+    if (tag === middle) return ['2020-01-01', `${y - 2}-12-31`];
+    return [null, '2019-12-31'];
+}
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -220,7 +234,7 @@ function dedupeAndRank(rawList) {
         const year = yearOf(r);
         let s = 1 - i / raw.length;
         if (regionOf(r) === '한국') s += 0.35;
-        if (year >= 2023) s += 0.3;
+        if (year >= thisYear() - 1) s += 0.3;
         else if (year >= 2020) s += 0.15;
         else if (year && year < 2010) s -= 0.2;
         r.sortScore = s;
@@ -300,8 +314,9 @@ function matchesTags(item, tags) {
 // 고른 시기 태그 → 날짜 범위 조건
 function dateParams(kind, eras) {
     if (eras.length === 0) return {};
-    const from = eras.some(e => !ERA_RANGE[e][0]) ? null : eras.map(e => ERA_RANGE[e][0]).sort()[0];
-    const to = eras.some(e => !ERA_RANGE[e][1]) ? null : eras.map(e => ERA_RANGE[e][1]).sort().pop();
+    const ranges = eras.map(eraRange);
+    const from = ranges.some(r => !r[0]) ? null : ranges.map(r => r[0]).sort()[0];
+    const to = ranges.some(r => !r[1]) ? null : ranges.map(r => r[1]).sort().pop();
     const field = kind === 'movie' ? 'primary_release_date' : 'first_air_date';
     const out = {};
     if (from) out[`${field}.gte`] = from;
@@ -309,13 +324,13 @@ function dateParams(kind, eras) {
     return out;
 }
 
-// 한 플랫폼에서 태그 조건에 맞는 작품 후보를 TMDB에서 받아오기
-async function fetchCandidates(providerId, tags) {
+// 한 플랫폼에서 태그 조건에 맞는 작품 후보를 TMDB에서 받아오기 (kinds: ['movie'], ['tv'] 또는 둘 다)
+async function fetchCandidates(providerId, tags, kinds) {
     const countryVariants = tags.country.length ? tags.country.flatMap(c => COUNTRY_PARAMS[c]) : [{}];
     const pages = countryVariants.length === 1 ? 2 : 1;
     const jobs = [];
 
-    for (const kind of ['movie', 'tv']) {
+    for (const kind of kinds) {
         const date = dateParams(kind, tags.era);
 
         // 장르 조건: 장르 태그가 있으면 그걸로, 없고 기분 태그만 있으면 기분에 해당하는 장르로
@@ -362,7 +377,7 @@ async function fetchCandidates(providerId, tags) {
 }
 
 // 한 플랫폼의 검색 결과 만들기: 정확히 맞는 작품 → 모자라면 조건을 풀어 "비슷한 작품"으로 채움
-async function searchPlatform(platformId, providerId, tags) {
+async function searchPlatform(platformId, providerId, tags, kinds) {
     if (!providerId) return [];
     const out = [];
     const seen = new Set();
@@ -375,7 +390,7 @@ async function searchPlatform(platformId, providerId, tags) {
             out.push({ ...item, similar, rank: out.length });
         }
     };
-    const find = async t => (await fetchCandidates(providerId, t)).map((r, i) => toItem(r, platformId, i)).filter(item => matchesTags(item, t));
+    const find = async t => (await fetchCandidates(providerId, t, kinds)).map((r, i) => toItem(r, platformId, i)).filter(item => matchesTags(item, t));
 
     // 1단계: 고른 태그에 전부 맞는 작품
     add(await find(tags), false);
@@ -401,7 +416,7 @@ async function searchPlatform(platformId, providerId, tags) {
     if (out.length < MAX_PER_PLATFORM) {
         const all = GROUPS.flatMap(g => tags[g].map(tag => [g, tag]));
         const popular = (await getContents().catch(() => []))
-            .filter(item => item.platform === platformId && all.some(([g, tag]) => item[g].includes(tag)));
+            .filter(item => item.platform === platformId && kinds.includes(KIND_OF[item.type]) && all.some(([g, tag]) => item[g].includes(tag)));
         add(popular, true);
     }
     return out;
@@ -409,11 +424,12 @@ async function searchPlatform(platformId, providerId, tags) {
 
 // 검색 결과 기억해두기 (같은 태그 조합을 또 누르면 TMDB를 안 부름)
 const searchCache = new Map();   // key → { time, promise }
-function cachedSearch(platformId, providerId, tags) {
-    const key = platformId + '|' + GROUPS.map(g => [...tags[g]].sort().join(',')).join('|');
+const KIND_OF = { '영화': 'movie', '시리즈': 'tv' };
+function cachedSearch(platformId, providerId, tags, kinds) {
+    const key = platformId + '|' + kinds.join(',') + '|' + GROUPS.map(g => [...tags[g]].sort().join(',')).join('|');
     const hit = searchCache.get(key);
     if (hit && Date.now() - hit.time < CACHE_MS) return hit.promise;
-    const promise = searchPlatform(platformId, providerId, tags).catch(e => { searchCache.delete(key); throw e; });
+    const promise = searchPlatform(platformId, providerId, tags, kinds).catch(e => { searchCache.delete(key); throw e; });
     searchCache.set(key, { time: Date.now(), promise });
     if (searchCache.size > SEARCH_CACHE_MAX) searchCache.delete(searchCache.keys().next().value);   // 가장 오래된 것 버리기
     return promise;
@@ -445,15 +461,17 @@ module.exports = function registerJongwonApi(app) {
     app.get('/api/jongwon/search', async (req, res) => {
         if (!apiKey()) return noKey(res);
         const tags = {};
-        GROUPS.forEach(g => { tags[g] = parseList(req.query[g], TAGS[g]); });
+        GROUPS.forEach(g => { tags[g] = parseList(req.query[g], tagsOf(g)); });
         if (GROUPS.every(g => tags[g].length === 0)) {
             return res.status(400).json({ error: 'no_tags', message: '태그를 하나 이상 골라주세요.' });
         }
+        // type=movie 면 영화만, type=tv 면 드라마·예능만, 없으면 둘 다
+        const kinds = req.query.type === 'movie' ? ['movie'] : req.query.type === 'tv' ? ['tv'] : ['movie', 'tv'];
         const wanted = parseList(req.query.otts, PLATFORMS.map(p => p.id));
         const platforms = wanted.length ? PLATFORMS.filter(p => wanted.includes(p.id)) : PLATFORMS;
         try {
             const providerIds = await getProviderIds();
-            const lists = await Promise.all(platforms.map(p => cachedSearch(p.id, providerIds[p.id], tags)));
+            const lists = await Promise.all(platforms.map(p => cachedSearch(p.id, providerIds[p.id], tags, kinds)));
             const result = {};
             platforms.forEach((p, i) => { result[p.id] = lists[i]; });
             res.json({ source: 'tmdb', platforms: result });
