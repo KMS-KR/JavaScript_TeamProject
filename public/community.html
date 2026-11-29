@@ -47,14 +47,15 @@
       </div>
       <div class="nav-right">
         <form class="oc-site-search" id="oc-site-search" role="search">
-          <label class="oc-site-search-label" for="oc-global-query">TMDB 영화 검색</label>
-          <input id="oc-global-query" type="search" maxlength="100" placeholder="TMDB 영화 제목 검색..." class="search-bar" />
+          <label class="oc-site-search-label" for="oc-global-query">영화 또는 시리즈 검색</label>
+          <input id="oc-global-query" type="search" maxlength="100" placeholder="영화·시리즈 제목 검색..." class="search-bar" />
           <button type="submit" class="oc-nav-search-submit">검색</button>
         </form>
         <a href="/#mypage" class="profile-btn">마이페이지</a>
       </div>
     </nav>
     <div id="root"></div>
+    <div id="tv-root" hidden></div>
     <noscript><p style="color:white;padding:24px">작품 정보와 스포일러 페이지를 사용하려면 JavaScript를 켜 주세요. 상단 메뉴로 홈/검색 페이지를 이용할 수 있어요.</p></noscript>
     <script>
       (function(){
@@ -79,40 +80,20 @@
       });
       document.getElementById('oc-site-search').addEventListener('submit',function(event){
         event.preventDefault();
-        window.dispatchEvent(new CustomEvent('ottpia:movie-search',{detail:document.getElementById('oc-global-query').value.trim()}));
+        var query=document.getElementById('oc-global-query').value.trim();
+        if(query)window.location.assign('/#search?query='+encodeURIComponent(query));
       });
-      (function(){
-        var root=document.getElementById('root');
-        var pickerAutoOpened=false;
-        function hasMovieId(){
-          var searchMovie=new URLSearchParams(window.location.search).get('movie');
-          var hashMovie=new URLSearchParams(window.location.hash.slice(1)).get('movie');
-          return Boolean((searchMovie&&searchMovie.trim())||(hashMovie&&hashMovie.trim()));
-        }
-        function syncMovieSelection(){
-          if(hasMovieId()){
-            document.body.classList.remove('oc-selecting-movie');
-            return;
-          }
-          document.body.classList.add('oc-selecting-movie');
-          if(pickerAutoOpened||root.querySelector('dialog[open]'))return;
-          var openButton=root.querySelector('.oc-page-heading > button');
-          if(openButton){
-            pickerAutoOpened=true;
-            openButton.click();
-          }
-        }
-        function handleHistoryChange(){
-          if(!hasMovieId())pickerAutoOpened=false;
-          syncMovieSelection();
-        }
-        var observer=new MutationObserver(syncMovieSelection);
-        observer.observe(root,{childList:true,subtree:true});
-        window.addEventListener('popstate',handleHistoryChange);
-        window.addEventListener('hashchange',handleHistoryChange);
-        syncMovieSelection();
-      })();
     </script>
-      <script type="module" src="/js/community.js"></script>
+    <script type="module">
+      var params=new URLSearchParams(window.location.search);
+      if(params.has('tv')){
+        document.body.classList.add('oc-tv-detail-page');
+        import('/js/tv-detail.js');
+      }else if(!params.has('movie')&&params.get('tab')!=='talk'){
+        import('/js/community-search.js');
+      }else{
+        import('/js/community.js');
+      }
+    </script>
   </body>
 </html>

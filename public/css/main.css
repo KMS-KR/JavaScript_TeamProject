@@ -8,7 +8,12 @@ body { margin: 0; font-family: 'Pretendard', sans-serif; background: var(--bg-co
 .nav-links { display: flex; list-style: none; gap: 20px; margin: 0; padding: 0; }
 .nav-links a { color: #aaa; text-decoration: none; font-weight: 500; }
 .nav-links a:hover { color: #fff; }
+.nav-right { display: flex; align-items: center; gap: 12px; }
+.site-search { display: flex; align-items: center; gap: 6px; }
 .search-bar { padding: 10px 15px; width: 250px; border: none; background: #222; color: #fff; border-radius: 20px; outline: none;}
+.site-search-submit { padding: 9px 13px; border: 1px solid #363d49; border-radius: 18px; background: #222833; color: #dbe7fb; cursor: pointer; font: inherit; }
+.site-search-submit:hover { background: #303744; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .profile-btn { color: #fff; text-decoration: none; margin-left: 15px; }
 #app-root { min-height: 85vh; padding-top: 70px; }
 footer { padding: 40px; text-align: center; color: #555; font-size: 0.85rem; margin-top: 50px; }
