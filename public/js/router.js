@@ -2,7 +2,7 @@ import { loadComponent } from './core.js';
 
 async function loadView() {
     let hash = window.location.hash || '#home';
-    const viewName = hash.replace('#', '');
+    const viewName = hash.slice(1).split('?')[0];
     const appRoot = document.getElementById('app-root');
 
     try {
@@ -28,6 +28,13 @@ async function loadView() {
         appRoot.innerHTML = '<div style="padding: 100px 4%; text-align:center;"><h2>페이지 준비 중입니다.</h2></div>';
     }
 }
+
+document.getElementById('global-search-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const query = document.getElementById('global-search-query').value.trim();
+    if (!query) return;
+    window.location.hash = `search?query=${encodeURIComponent(query)}`;
+});
 
 window.addEventListener('hashchange', loadView);
 window.addEventListener('DOMContentLoaded', loadView);

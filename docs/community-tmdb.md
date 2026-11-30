@@ -7,6 +7,8 @@
 - public/community.html: 상단 사이트 메뉴 + 커뮤니티 진입점. 기존 public/index.html 교체 금지.
 - public/css/community.css: 전용 스타일.
 - public/js/community.js: 실행용 빌드 번들. React를 팀 package.json에 추가하지 않아도 동작.
+- public/js/community-search.js: 작품정보 메뉴 진입 시 표시하는 영화·시리즈 검색 화면.
+- public/js/tv-detail.js: 같은 작품정보 주소에서 표시하는 시리즈 기본 상세 화면.
 - 편집용 원본은 전달 ZIP의 OPTIONAL_SOURCE에 별도 보관. Vite로 재빌드한 release/public 세 파일만 팀 레포에 반영.
 
 ## 인증
@@ -19,7 +21,9 @@ server.js 옆의 .env에 TMDB_READ_ACCESS_TOKEN 또는 TMDB_API_KEY 중 하나�
 |---|---|
 | GET /api/tmdb/status | 인증 값 설정 여부만 반환. 토큰 유효성 검사가 아님 |
 | GET /api/tmdb/search?query=기생충&page=1 | 영화 제목 검색. 한국어, 성인 검색 결과 제외 |
+| GET /api/tmdb/search-all?query=오징어%20게임&page=1 | 영화와 시리즈 통합 제목 검색 |
 | GET /api/tmdb/movies/496243 | 한국어 작품 상세 + credits를 변환하여 반환 |
+| GET /api/tmdb/tv/93405 | 시리즈 기본 상세 + credits를 변환하여 반환 |
 | GET /api/tmdb/movies/496243/reviews?language=ko-KR&page=1 | TMDB 외부 리뷰 |
 
 리뷰 언어는 ko-KR/en-US, 페이지는 1~500, 작품 ID는 양의 int32입니다. 캐시는 서버 프로세스 내 5분/최대 200건, 동시 원격 요청은 12개로 제한합니다. IP당 1분 120회 조회 제한이 있습니다. 프록시 서버 뒤 배포 시 IP 식별 정책은 팀 배포 환경에 맞춰 별도로 검토해야 합니다. 이 구성만으로 공개 서비스의 전체 보안/비용 통제가 완성되지는 않습니다.
@@ -28,14 +32,18 @@ API는 express.static과 app.get('*')보다 먼저 등록합니다. 존재하지
 
 ## 다른 팀 페이지에서 작품 상세 열기
 
-공통 movie ID는 TMDB 숫자 ID를 사용합니다. 문자열로 변환해 비교합니다. 영화/TV ID를 혼용하지 않습니다.
+영화와 시리즈는 TMDB 숫자 ID를 사용하되 서로 다른 미디어 유형으로 구분합니다.
 
 ```javascript
-// 검색 결과의 movie.id가 TMDB 영화 ID일 때
+// 영화 결과
 const detailHref = `/community.html?movie=${encodeURIComponent(String(movie.id))}`;
+
+// 시리즈 결과
+const seriesHref = `/community.html?tv=${encodeURIComponent(String(series.id))}`;
 ```
 
 예: /community.html?movie=496243
+시리즈 예: /community.html?tv=93405
 
 콘텐츠 톡을 먼저 여는 주소: /community.html?tab=talk
 
@@ -45,7 +53,7 @@ const detailHref = `/community.html?movie=${encodeURIComponent(String(movie.id))
 
 홈 /#home, 통합 검색 /#search, 마이페이지 /#mypage, 커뮤니티 /community.html?tab=talk.
 
-커뮤니티에서 #home만 사용하면 같은 HTML 안의 해시만 바뀌므로 반드시 홈페이지 경로 /를 포함합니다. 상단 검색 입력은 TMDB 작품 검색 다이얼로그를 열며, 메뉴의 통합 검색은 팀 홈페이지의 검색 화면으로 이동합니다.
+커뮤니티에서 #home만 사용하면 같은 HTML 안의 해시만 바뀌므로 반드시 홈페이지 경로 /를 포함합니다. 상단 검색 입력은 팀 홈페이지의 통합 검색으로 이동해 TMDB 영화·시리즈 결과를 보여 줍니다. 작품정보 메뉴에서 ID 없이 진입하면 기본 작품 대신 페이지 안에 검색창을 표시하며, 검색 결과를 선택하면 해당 영화·시리즈 상세로 이동합니다. 기존 `?movie=`/`?tv=` 상세 경로와 `?tab=talk` 콘텐츠 톡 경로는 유지합니다.
 
 메뉴는 본문 렌더링 루트 밖의 HTML로 존재하므로 본문 오류와 독립적입니다. 공통 main.css를 재사용하되 팀 CSS 전체가 제공되지 않았으므로 최종 외관은 팀 레포에서 확인합니다. 향후 공통 메뉴가 바뀌면 community.html의 메뉴도 반영해야 합니다.
 
@@ -68,7 +76,7 @@ const detailHref = `/community.html?movie=${encodeURIComponent(String(movie.id))
 
 실제 토큰은 전달하지 않으며 자체 검사는 모의 응답 기반입니다. 토큰 입력 후 상세 API가 실제 영화 데이터를 반환하는지 확인해야 합니다. configured:true는 값이 설정되었다는 의미일 뿐입니다. TMDB 원격 서비스 가용성/토큰 권한/이미지 주소의 실제 로딩/팀 라우터 동작은 별도 확인 사항입니다.
 
-로그인, 다중 사용자 DB, TV 작품, OTT 제공 플랫폼, TMDB에 글쓰기/별점 등록은 포함하지 않습니다. 글 공유는 동일 브라우저의 로컬 데이터에 한정됩니다.
+로그인, 다중 사용자 DB, 시리즈 한줄평·별점 기능, OTT 제공 플랫폼, TMDB에 글쓰기/별점 등록은 포함하지 않습니다. 글 공유는 동일 브라우저의 로컬 데이터에 한정됩니다.
 
 공식 참고:
 - https://developer.themoviedb.org/docs/authentication-application
