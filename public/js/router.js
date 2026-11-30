@@ -5,15 +5,19 @@ async function loadView() {
     const viewName = hash.slice(1).split('?')[0];
     const appRoot = document.getElementById('app-root');
 
+    // 지금 보고 있는 메뉴를 강조
+    document.querySelectorAll('.nav-links a').forEach(link => {
+        if (link.getAttribute('href') === `#${viewName}`) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+    });
+
     try {
         const response = await fetch(`/views/${viewName}.html`);
         if (!response.ok) throw new Error('View not found');
         appRoot.innerHTML = await response.text();
 
         if (viewName === 'home') {
-            loadComponent('zone-memberA', 'mood_memberA');
             loadComponent('zone-memberB', 'platform_top10_memberB');
-            loadComponent('zone-memberC', 'hidden_gems_memberC');
         }
         if (viewName === 'search') {
             loadComponent('zone-search', 'search_jongwon');
@@ -29,9 +33,11 @@ async function loadView() {
     }
 }
 
-document.getElementById('global-search-form').addEventListener('submit', event => {
+// 홈 화면의 검색창 (홈 화면은 나중에 그려지므로 document 에서 받음)
+document.addEventListener('submit', event => {
+    if (event.target.id !== 'home-search-form') return;
     event.preventDefault();
-    const query = document.getElementById('global-search-query').value.trim();
+    const query = document.getElementById('home-search-query').value.trim();
     if (!query) return;
     window.location.hash = `search?query=${encodeURIComponent(query)}`;
 });

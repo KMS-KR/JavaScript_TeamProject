@@ -1,4 +1,4 @@
-/* 종원 - 해시태그 통합 검색. 다른 컴포넌트와 안 겹치게 전부 sj- 로 시작 */
+/* 종원 - 해시태그 태그 검색. 다른 컴포넌트와 안 겹치게 전부 sj- 로 시작 */
 .sj-wrap { padding-bottom: 40px; }
 .sj-panel { background: #1a1c23; border: 1px solid #2a2d36; border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; }
 .sj-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }

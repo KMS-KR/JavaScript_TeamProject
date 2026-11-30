@@ -1,4 +1,4 @@
-// 종원 - 해시태그 기반 통합 검색
+// 종원 - 해시태그 기반 태그 검색
 import { PLATFORMS, TAG_GROUPS, CONTENTS as SAMPLE } from './data.js';
 
 const MAX_PER_PLATFORM = 10;            // 플랫폼마다 최대 몇 개 보여줄지
@@ -41,7 +41,6 @@ function esc(text) {
 const state = {
     tags: {},          // 예: { genres: ['액션'], moods: [] ... }
     type: 'all',       // 'all' | 'movie' | 'tv'
-    keyword: titleQuery.toLowerCase(),   // 상단 검색창에 친 글자 (제목 검색)
 };
 TAG_GROUPS.forEach(g => { state.tags[g.key] = []; });
 
@@ -99,10 +98,6 @@ function matchesTags(item) {
         if (picked.length === 0) return true;
         return picked.some(t => item[g.key].includes(t));
     });
-}
-
-function matchesKeyword(item) {
-    return !state.keyword || item.title.toLowerCase().includes(state.keyword);
 }
 
 // 선택한 태그와 몇 개나 겹치는지 (많이 겹칠수록 위로)
@@ -257,7 +252,7 @@ async function renderResults() {
         if (seq !== searchSeq || !document.getElementById('sj-results')) return;   // 그사이 다른 태그를 눌렀거나 페이지를 떠남
         results.classList.remove('loading');
     }
-    const listOf = p => (lists ? lists[p.id] || [] : searchLocal(p.id)).filter(item => matchesType(item) && matchesKeyword(item));
+    const listOf = p => (lists ? lists[p.id] || [] : searchLocal(p.id)).filter(item => matchesType(item));
 
     let exactTotal = 0;
     let similarTotal = 0;
@@ -284,9 +279,8 @@ async function renderResults() {
 
     const typeName = { all: '', movie: '영화 · ', tv: '드라마·예능 · ' }[state.type];
     const tagText = typeName + (picked.length ? picked.map(t => '#' + t).join(' ') : '전체');
-    const keywordText = state.keyword ? ` · 제목에 "${esc(state.keyword)}"` : '';
     const similarText = similarTotal ? ` + 비슷한 작품 ${similarTotal}개` : '';
-    summary.innerHTML = `<strong>${tagText}</strong>${keywordText} 검색 결과 · ${platforms.length}개 플랫폼에서 <strong>${exactTotal}개</strong>${similarText}`;
+    summary.innerHTML = `<strong>${tagText}</strong> 검색 결과 · ${platforms.length}개 플랫폼에서 <strong>${exactTotal}개</strong>${similarText}`;
     results.innerHTML = rowsHtml;
 
     document.getElementById('sj-source').textContent = source === 'tmdb'
@@ -342,18 +336,6 @@ document.getElementById('sj-results').addEventListener('click', async event => {
         link.removeAttribute('aria-busy');
     }
 });
-
-// 상단 메뉴의 검색창에 글자를 치면 제목으로도 걸러주기 (검색 페이지에 있을 때만)
-const navSearch = document.querySelector('.search-bar');
-if (navSearch) {
-    navSearch.value = titleQuery;
-    state.keyword = titleQuery.toLowerCase();
-    navSearch.oninput = () => {
-        if (!document.getElementById('sj-results')) return;
-        state.keyword = navSearch.value.trim().toLowerCase();
-        renderResults();
-    };
-}
 
 // ── 처음 한 번 그리기
 renderTypeTabs();

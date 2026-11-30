@@ -19,7 +19,7 @@ function renderMessage(message, isError = false) {
             <div class="oc-shell">
                 <section class="oc-api-message ${isError ? 'oc-api-error' : ''}" role="${isError ? 'alert' : 'status'}">
                     <p>${esc(message)}</p>
-                    <a class="oc-button oc-button-secondary" href="/#search">다른 작품 검색</a>
+                    <a class="oc-button oc-button-secondary" href="/community.html">다른 작품 검색</a>
                 </section>
             </div>
         </main>`;
@@ -61,7 +61,7 @@ function renderTv(tv) {
                         <h2>작품을 살펴보고, 한 줄로 남겨요.</h2>
                         <p>시리즈 상세 정보</p>
                     </div>
-                    <a class="oc-button oc-button-secondary" href="/#search">다른 작품 검색</a>
+                    <a class="oc-button oc-button-secondary" href="/community.html">다른 작품 검색</a>
                 </header>
                 <article class="oc-panel oc-detail-card">
                     ${tv.poster ? `<img class="oc-main-poster" src="${esc(tv.poster)}" alt="${esc(tv.title)} 포스터">` : ''}
@@ -80,7 +80,7 @@ function renderTv(tv) {
                         </section>
                         ${credits ? `<dl class="oc-credit">${credits}</dl>` : ''}
                         <div class="oc-movie-footer">
-                            <a class="oc-button oc-button-secondary" href="/#search">다른 작품 검색</a>
+                            <a class="oc-button oc-button-secondary" href="/community.html">다른 작품 검색</a>
                             <a class="oc-action-link" href="${esc(tv.tmdbUrl)}" target="_blank" rel="noopener noreferrer">TMDB 작품 원문 ↗</a>
                         </div>
                     </div>
