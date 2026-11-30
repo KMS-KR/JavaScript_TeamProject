@@ -10,6 +10,11 @@ const TYPES = [
     { id: 'tv',    name: '📺 드라마·예능' },
 ];
 
+const hashQuery = window.location.hash.includes('?')
+    ? window.location.hash.slice(window.location.hash.indexOf('?') + 1)
+    : '';
+const titleQuery = new URLSearchParams(hashQuery).get('query')?.trim() || '';
+
 // ── 작품 데이터: 서버(/api/jongwon/contents)가 TMDB에서 받아온 걸 쓰고,
 //    실패하면(키 없음 등) data.js 의 샘플을 대신 씀
 let CONTENTS = SAMPLE;
@@ -36,7 +41,7 @@ function esc(text) {
 const state = {
     tags: {},          // 예: { genres: ['액션'], moods: [] ... }
     type: 'all',       // 'all' | 'movie' | 'tv'
-    keyword: '',       // 상단 검색창에 친 글자 (제목 검색)
+    keyword: titleQuery.toLowerCase(),   // 상단 검색창에 친 글자 (제목 검색)
 };
 TAG_GROUPS.forEach(g => { state.tags[g.key] = []; });
 
@@ -148,15 +153,23 @@ async function searchServer(platforms) {
     return (await res.json()).platforms || {};
 }
 
-// ── 카드를 눌렀을 때 갈 곳
-//    영화: 규빈 님의 작품 정보 페이지 (/community.html?movie=TMDB번호)
-//    시리즈: 작품 정보 페이지가 아직 영화만 지원해서, TMDB 사이트의 작품 페이지를 새 탭으로 엶
-//    샘플 데이터(TMDB 번호 없음): 갈 곳이 없어서 누를 수 없음
-function linkOf(item) {
+function detailHref(item) {
     const id = Number(item.tmdbId);
-    if (!Number.isInteger(id) || id <= 0) return null;
-    if (item.type === '영화') return { href: `/community.html?movie=${id}`, external: false };
-    return { href: `https://www.themoviedb.org/tv/${id}`, external: true };
+    if (!Number.isSafeInteger(id) || id <= 0) return null;
+    return item.type === '시리즈' || item.mediaType === 'tv'
+        ? `/community.html?tv=${id}`
+        : `/community.html?movie=${id}`;
+}
+
+// ── 검색 카드를 눌렀을 때 작품정보로 이동
+//    샘플 데이터에 TMDB ID가 없으면 제목으로 작품을 찾아 상세 페이지로 연결
+function linkOf(item) {
+    const href = detailHref(item);
+    if (href) return { href };
+    return {
+        href: `/#search?query=${encodeURIComponent(item.title)}`,
+        lookup: true,
+    };
 }
 
 // ── 화면 그리기: 카드 한 장
@@ -164,24 +177,63 @@ function cardHtml(item, i, p, picked) {
     const tags = [...item.genres, ...item.moods];
     const kind = kindLabel(item);
     const link = linkOf(item);
-    const tag = link ? 'a' : 'article';
-    const linkAttrs = !link ? ''
-        : link.external
-            ? ` href="${esc(link.href)}" target="_blank" rel="noopener noreferrer" title="TMDB에서 작품 정보 보기 (새 탭)"`
-            : ` href="${esc(link.href)}" title="작품 정보 보기"`;
+    const linkAttrs = ` href="${esc(link.href)}" title="작품 정보 보기"${link.lookup ? ` data-title-lookup="${esc(item.title)}" data-media-type="${item.type === '시리즈' ? 'tv' : 'movie'}"` : ''}`;
     return `
-        <${tag} class="sj-card ${item.poster ? 'has-poster' : ''} ${item.similar ? 'similar' : ''} ${link ? 'is-link' : ''}" style="--sj-color:${p.color}"${linkAttrs}>
+        <a class="sj-card ${item.poster ? 'has-poster' : ''} ${item.similar ? 'similar' : ''} is-link" style="--sj-color:${p.color}"${linkAttrs}>
             ${item.poster ? `<img class="sj-card-poster" src="${esc(item.poster)}" alt="${esc(item.title)} 포스터" loading="lazy">` : ''}
             <div class="sj-card-rank">${i + 1}</div>
             <div class="sj-card-kind ${kind.cls}">${kind.text}</div>
             ${item.similar ? '<div class="sj-card-similar">비슷한 작품</div>' : ''}
-            <div class="sj-card-title">${esc(item.title)}${link && link.external ? ' <span class="sj-card-ext" aria-hidden="true">↗</span>' : ''}</div>
+            <div class="sj-card-title">${esc(item.title)}</div>
             <div class="sj-card-meta">${[item.year, item.country[0]].filter(Boolean).map(esc).join(' · ')}</div>
             <div class="sj-card-line">${esc(item.line) || '줄거리 정보가 아직 없어요.'}</div>
             <div class="sj-card-tags">
                 ${tags.map(t => `<span class="${picked.includes(t) ? 'hit' : ''}">#${esc(t)}</span>`).join('')}
             </div>
-        </${tag}>`;
+        </a>`;
+}
+
+function titleResultHtml(item) {
+    const href = detailHref(item);
+    const mediaType = item.mediaType === 'tv' ? '시리즈' : '영화';
+    return `
+        <a class="sj-title-result" href="${esc(href)}" title="작품 정보 보기">
+            ${item.poster ? `<img class="sj-title-poster" src="${esc(item.poster)}" alt="${esc(item.title)} 포스터" loading="lazy">` : ''}
+            <strong>${esc(item.title)}</strong>
+            <span class="sj-title-meta">${[mediaType, item.year].filter(Boolean).map(esc).join(' · ')}</span>
+            ${item.overview ? `<span class="sj-title-overview">${esc(item.overview)}</span>` : ''}
+        </a>`;
+}
+
+let titleSearchSeq = 0;
+async function renderTitleSearch(query) {
+    const box = document.getElementById('sj-title-search');
+    const heading = document.getElementById('sj-title-search-heading');
+    const results = document.getElementById('sj-title-results');
+    if (!query) {
+        box.hidden = true;
+        return;
+    }
+
+    const seq = ++titleSearchSeq;
+    box.hidden = false;
+    heading.textContent = `"${query}" 작품 검색 중...`;
+    results.innerHTML = '';
+    try {
+        const response = await fetch(`/api/tmdb/search-all?query=${encodeURIComponent(query)}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error?.message || '작품 검색에 실패했습니다.');
+        if (!Array.isArray(data.results)) throw new Error('작품 검색 결과를 확인할 수 없습니다.');
+        if (seq !== titleSearchSeq || !document.getElementById('sj-title-search')) return;
+        heading.textContent = `"${query}" 검색 결과`;
+        results.innerHTML = data.results.length
+            ? data.results.map(titleResultHtml).join('')
+            : '<p class="sj-empty">검색 결과가 없습니다. 작품명을 확인해 주세요.</p>';
+    } catch (error) {
+        if (seq !== titleSearchSeq || !document.getElementById('sj-title-search')) return;
+        heading.textContent = `"${query}" 검색을 완료하지 못했습니다.`;
+        results.innerHTML = `<p class="sj-empty">${esc(error.message || '작품 검색 중 오류가 발생했습니다.')}</p>`;
+    }
 }
 
 // ── 화면 그리기: 결과 전체
@@ -265,10 +317,37 @@ document.getElementById('sj-reset').addEventListener('click', () => {
     renderResults();
 });
 
+document.getElementById('sj-results').addEventListener('click', async event => {
+    const link = event.target.closest('a[data-title-lookup]');
+    if (!link) return;
+    event.preventDefault();
+
+    const title = link.dataset.titleLookup;
+    const mediaType = link.dataset.mediaType;
+    link.setAttribute('aria-busy', 'true');
+    try {
+        const response = await fetch(`/api/tmdb/search-all?query=${encodeURIComponent(title)}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error?.message || '작품 검색에 실패했습니다.');
+        if (!Array.isArray(data.results)) throw new Error('작품 검색 결과를 확인할 수 없습니다.');
+        const normalize = value => String(value || '').trim().toLowerCase();
+        const exactMatches = data.results.filter(item =>
+            normalize(item.title) === normalize(title) || normalize(item.originalTitle) === normalize(title)
+        );
+        const match = exactMatches.find(item => item.mediaType === mediaType);
+        window.location.assign(match ? detailHref(match) : link.href);
+    } catch (error) {
+        document.getElementById('sj-source').textContent =
+            error.message || '작품 검색 중 오류가 발생했습니다.';
+        link.removeAttribute('aria-busy');
+    }
+});
+
 // 상단 메뉴의 검색창에 글자를 치면 제목으로도 걸러주기 (검색 페이지에 있을 때만)
 const navSearch = document.querySelector('.search-bar');
 if (navSearch) {
-    state.keyword = navSearch.value.trim().toLowerCase();
+    navSearch.value = titleQuery;
+    state.keyword = titleQuery.toLowerCase();
     navSearch.oninput = () => {
         if (!document.getElementById('sj-results')) return;
         state.keyword = navSearch.value.trim().toLowerCase();
@@ -280,5 +359,5 @@ if (navSearch) {
 renderTypeTabs();
 renderTagGroups();
 document.getElementById('sj-summary').textContent = '작품 정보를 불러오는 중이에요...';
-await loadContents();
+await Promise.all([loadContents(), renderTitleSearch(titleQuery)]);
 if (document.getElementById('sj-results')) renderResults();   // 그사이 다른 페이지로 갔으면 건너뜀

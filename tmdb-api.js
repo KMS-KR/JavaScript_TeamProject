@@ -59,6 +59,52 @@ function movieRecord(raw, details = false, overviewLanguage = 'ko-KR') {
   };
 }
 
+function tvRecord(raw, overviewLanguage = 'ko-KR') {
+  const id = Number(raw.id);
+  const runtime = (raw.episode_run_time || []).find((minutes) => Number.isFinite(minutes) && minutes > 0) || null;
+  return {
+    id: String(id), tmdbId: id, type: 'tv', source: 'tmdb',
+    title: raw.name || raw.original_name || '제목 미등록',
+    originalTitle: raw.original_name || '',
+    year: (raw.first_air_date || '').slice(0, 4),
+    firstAirDate: raw.first_air_date || '',
+    lastAirDate: raw.last_air_date || '',
+    status: raw.status || '',
+    runtime,
+    country: (raw.production_countries || []).map((country) => country.name || country.iso_3166_1).filter(Boolean).join(' · ')
+      || (raw.origin_country || []).filter(Boolean).join(' · '),
+    genres: (raw.genres || []).map((genre) => genre.name).filter(Boolean),
+    creators: (raw.created_by || []).map((creator) => creator.name).filter(Boolean),
+    cast: (raw.credits?.cast || []).slice(0, 8).map((person) => person.name).filter(Boolean),
+    tagline: raw.tagline || '',
+    synopsis: raw.overview || '',
+    overviewLanguage,
+    poster: imageUrl(raw.poster_path),
+    tmdbRating: Number.isFinite(raw.vote_average) ? raw.vote_average : null,
+    tmdbVoteCount: Number.isFinite(raw.vote_count) ? raw.vote_count : 0,
+    numberOfSeasons: Number.isSafeInteger(raw.number_of_seasons) ? raw.number_of_seasons : null,
+    numberOfEpisodes: Number.isSafeInteger(raw.number_of_episodes) ? raw.number_of_episodes : null,
+    networks: (raw.networks || []).map((network) => network.name).filter(Boolean),
+    tmdbUrl: `https://www.themoviedb.org/tv/${id}`,
+  };
+}
+
+function searchRecord(raw, mediaType) {
+  const isMovie = mediaType === 'movie';
+  const date = isMovie ? raw.release_date : raw.first_air_date;
+  const originalTitle = isMovie ? raw.original_title : raw.original_name;
+  return {
+    id: String(raw.id), tmdbId: raw.id, mediaType,
+    title: (isMovie ? raw.title : raw.name) || originalTitle || '제목 미등록',
+    originalTitle: originalTitle || '',
+    year: (date || '').slice(0, 4),
+    overview: raw.overview || '',
+    poster: imageUrl(raw.poster_path),
+    tmdbRating: Number.isFinite(raw.vote_average) ? raw.vote_average : null,
+    tmdbUrl: `https://www.themoviedb.org/${mediaType}/${raw.id}`,
+  };
+}
+
 function upstreamJSON(url, headers, get = https.get) {
   return new Promise((resolve, reject) => {
     let finished = false;
@@ -138,6 +184,21 @@ function createTmdbService({ token = '', apiKey = '', requestJSON = upstreamJSON
   }
   return {
     configured,
+    async searchMulti(query, page = 1) {
+      const raw = await request('/search/multi', { query, language: 'ko-KR', include_adult: false, page });
+      const results = (raw.results || []).filter((item) =>
+        ['movie', 'tv'].includes(item.media_type) &&
+        !item.adult &&
+        Number.isSafeInteger(item.id) &&
+        item.id > 0
+      ).map((item) => searchRecord(item, item.media_type));
+      return {
+        results,
+        page: raw.page || page,
+        totalPages: Math.min(500, raw.total_pages || 0),
+        totalResults: raw.total_results || 0,
+      };
+    },
     async search(query, page = 1) {
       const raw = await request('/search/movie', { query, language: 'ko-KR', include_adult: false, page });
       return { results: (raw.results || []).filter((m) => !m.adult && Number.isSafeInteger(m.id) && m.id > 0).map((m) => movieRecord(m)), page: raw.page || page, totalPages: Math.min(500, raw.total_pages || 0), totalResults: raw.total_results || 0 };
@@ -153,6 +214,17 @@ function createTmdbService({ token = '', apiKey = '', requestJSON = upstreamJSON
         } catch { /* 번역 보완 실패는 한국어 상세 정보 표시를 막지 않습니다. */ }
       }
       return { movie: movieRecord(raw, true, overviewLanguage) };
+    },
+    async tv(id) {
+      let raw = await request(`/tv/${id}`, { language: 'ko-KR', append_to_response: 'credits' });
+      let overviewLanguage = 'ko-KR';
+      if (!raw.overview) {
+        try {
+          const english = await request(`/tv/${id}`, { language: 'en-US' });
+          if (english.overview) { raw = { ...raw, overview: english.overview }; overviewLanguage = 'en-US'; }
+        } catch { /* 번역 보완 실패는 한국어 상세 정보 표시를 막지 않습니다. */ }
+      }
+      return { tv: tvRecord(raw, overviewLanguage) };
     },
     async related(id, kind = 'similar') {
       const endpoint = kind === 'similar' ? `/movie/${id}/similar` : '/movie/popular';
@@ -216,7 +288,13 @@ function registerTmdbRoutes(app, { service } = {}) {
     if (typeof query !== 'string' || !query.trim() || query.trim().length > 100) throw new ApiError(400, 'INVALID_QUERY', '검색어를 1~100자로 입력해 주세요.');
     return client.search(query.trim(), pageNumber(req.query.page));
   }));
+  app.get('/api/tmdb/search-all', route(async (req) => {
+    const query = req.query.query ?? req.query.q;
+    if (typeof query !== 'string' || !query.trim() || query.trim().length > 100) throw new ApiError(400, 'INVALID_QUERY', '검색어를 1~100자로 입력해 주세요.');
+    return client.searchMulti(query.trim(), pageNumber(req.query.page));
+  }));
   app.get('/api/tmdb/movies/:id', route(async (req) => client.movie(positiveInteger(req.params.id, '영화 ID'))));
+  app.get('/api/tmdb/tv/:id', route(async (req) => client.tv(positiveInteger(req.params.id, '시리즈 ID'))));
   app.get('/api/tmdb/movies/:id/reviews', route(async (req) => client.reviews(positiveInteger(req.params.id, '영화 ID'), reviewLanguage(req.query.language), pageNumber(req.query.page))));
   app.get('/api/tmdb/movies/:id/related', route(async (req) => {
     const id = positiveInteger(req.params.id, '영화 ID');
@@ -228,4 +306,4 @@ function registerTmdbRoutes(app, { service } = {}) {
   return client;
 }
 
-module.exports = { ApiError, loadLocalEnv, positiveInteger, pageNumber, reviewLanguage, movieRecord, upstreamJSON, createTmdbService, registerTmdbRoutes };
+module.exports = { ApiError, loadLocalEnv, positiveInteger, pageNumber, reviewLanguage, movieRecord, tvRecord, searchRecord, upstreamJSON, createTmdbService, registerTmdbRoutes };

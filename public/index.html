@@ -18,7 +18,11 @@
             </ul>
         </div>
         <div class="nav-right">
-            <input type="text" placeholder="플랫폼 상관없이 통합 검색..." class="search-bar">
+            <form id="global-search-form" class="site-search" role="search">
+                <label class="sr-only" for="global-search-query">영화 또는 시리즈 검색</label>
+                <input id="global-search-query" type="search" maxlength="100" placeholder="영화·시리즈 제목 검색..." class="search-bar">
+                <button type="submit" class="site-search-submit">검색</button>
+            </form>
             <a href="#mypage" class="profile-btn">마이페이지</a>
         </div>
     </nav>
