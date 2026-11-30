@@ -3,8 +3,6 @@
 .sj-panel { background: #1a1c23; border: 1px solid #2a2d36; border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; }
 .sj-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .sj-label { font-weight: 700; font-size: 1.05rem; }
-.sj-only { color: #ccc; font-size: 0.95rem; cursor: pointer; display: flex; align-items: center; gap: 6px; }
-.sj-only input { width: 16px; height: 16px; accent-color: var(--primary-color); cursor: pointer; }
 .sj-reset { background: transparent; border: 1px solid #444; color: #aaa; padding: 6px 12px; border-radius: 20px; cursor: pointer; font-size: 0.85rem; }
 .sj-reset:hover { color: #fff; border-color: #888; }
 
@@ -16,16 +14,19 @@
 .sj-chip { background: #222; color: #ddd; border: 1px solid #333; padding: 8px 14px; border-radius: 30px; font-size: 0.95rem; cursor: pointer; transition: 0.15s; font-family: inherit; }
 .sj-chip:hover { border-color: #666; color: #fff; }
 .sj-chip.on { background: var(--primary-color); border-color: var(--primary-color); color: #fff; font-weight: 600; }
-.sj-chip.ott.on { background: var(--sj-color); border-color: var(--sj-color); }
 
 .sj-summary { color: #aaa; font-size: 0.95rem; margin: 22px 0 6px; }
 .sj-summary strong { color: #fff; }
 
-.sj-row { margin-top: 26px; }
-.sj-row-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; padding-left: 12px; border-left: 4px solid var(--sj-color); }
-.sj-row-name { font-size: 1.2rem; font-weight: 800; }
-.sj-row-count { color: #888; font-size: 0.9rem; }
-.sj-row-mine { background: rgba(59,130,246,0.2); color: #60a5fa; font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
+.sj-row { margin-top: 34px; }
+.sj-row-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.sj-row-count { color: #999; font-size: 1rem; }
+
+/* 플랫폼 이름표: 각 OTT 대표 색으로 칠해서 줄마다 어느 서비스인지 바로 보이게 */
+.sj-brand { position: relative; display: inline-flex; align-items: center; padding: 8px 18px 11px; border-radius: 10px; overflow: hidden;
+            background: var(--b-bg); color: var(--b-fg); font-size: 1.45rem; font-weight: 900; letter-spacing: -0.02em; line-height: 1.1;
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 4px 14px rgba(0, 0, 0, 0.35); }
+.sj-brand::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--b-accent); }
 
 .sj-scroll { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 12px; }
 .sj-scroll::-webkit-scrollbar { height: 6px; }
@@ -51,6 +52,7 @@
     .sj-group { flex-direction: column; gap: 6px; }
     .sj-group-name { flex: none; padding-top: 0; }
     .sj-card { flex-basis: 160px; }
+    .sj-brand { font-size: 1.2rem; padding: 7px 14px 10px; }
 }
 
 /* 조건을 풀어서 채운 "비슷한 작품" 표시 */
@@ -63,4 +65,16 @@
 a.sj-card { color: inherit; text-decoration: none; cursor: pointer; }
 a.sj-card:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 3px; }
 .sj-card-ext { color: #888; font-size: 0.85em; font-weight: 400; }
+
+/* 영화 / 드라마·예능 탭 */
+.sj-types { display: flex; gap: 8px; flex-wrap: wrap; margin: 22px 0 0; }
+.sj-type { background: #1a1c23; color: #aaa; border: 1px solid #2a2d36; padding: 9px 18px; border-radius: 30px; font-size: 0.95rem; font-weight: 600; cursor: pointer; font-family: inherit; transition: 0.15s; }
+.sj-type:hover { color: #fff; border-color: #555; }
+.sj-type.on { background: #fff; color: #111; border-color: #fff; }
+
+/* 카드의 종류 표시 (영화 / 드라마 / 예능) */
+.sj-card-kind { align-self: flex-start; font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 4px; }
+.sj-card-kind.movie { color: #93c5fd; background: rgba(59, 130, 246, 0.18); }
+.sj-card-kind.drama { color: #f9a8d4; background: rgba(236, 72, 153, 0.16); }
+.sj-card-kind.show  { color: #86efac; background: rgba(34, 197, 94, 0.15); }
 
