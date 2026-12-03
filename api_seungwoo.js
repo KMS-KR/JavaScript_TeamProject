@@ -668,10 +668,24 @@ async function getJson(url, headers = {}, ms = 15000) {
     }
 }
 
-const wikiJson = (host, params) => {
+// 위키 API 는 오류가 나도 HTTP 200 + {"error":{...}} 로 답할 때가 있어서(예: maxlag), 오류면 잠깐 쉬고 다시 시도하고,
+// 그래도 안 되면 예외를 던집니다. (조용히 넘기면 "줄거리를 찾지 못했어요"로 잘못 보임)
+const wikiJson = async (host, params) => {
     const url = new URL(`https://${host}/w/api.php`);
     for (const [k, v] of Object.entries({ format: 'json', ...params })) url.searchParams.set(k, v);
-    return getJson(url, { 'User-Agent': WIKI_UA, 'Api-User-Agent': WIKI_UA });
+    let lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+            const data = await getJson(url, { 'User-Agent': WIKI_UA, 'Api-User-Agent': WIKI_UA });
+            if (!data.error) return data;
+            lastError = Object.assign(new Error(`위키 API 오류 (${data.error.code})`), { status: 503 });
+        } catch (e) {
+            if (e.status && e.status < 500 && e.status !== 429) throw e;   // 잘못된 요청 등은 다시 해도 소용없음
+            lastError = e;
+        }
+        if (attempt < 2) await wait(1000 * (attempt + 1));
+    }
+    throw lastError;
 };
 
 // TMDB 호출 (키가 없으면 null)
@@ -748,8 +762,8 @@ async function tmdbWork(type, id) {
 async function wikidataEntities(ids) {
     const data = await wikiJson('www.wikidata.org', {
         action: 'wbgetentities', ids: ids.join('|'), props: 'sitelinks|claims|labels',
-        sitefilter: 'kowiki|enwiki', languages: 'ko|en', maxlag: 5,
-    });
+        sitefilter: 'kowiki|enwiki', languages: 'ko|en',
+    });   // maxlag 는 쓰지 않음: 읽기 요청인데 위키데이터 쿼리서비스가 밀리면(수 분~수 시간) 계속 거절당함
     return data.entities || {};
 }
 
