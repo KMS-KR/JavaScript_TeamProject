@@ -51,9 +51,9 @@ const seriesHref = `/community.html?tv=${encodeURIComponent(String(series.id))}`
 
 ## 상단 메뉴
 
-홈 /#home, 통합 검색 /#search, 마이페이지 /#mypage, 커뮤니티 /community.html?tab=talk.
+홈 /#home, 태그 검색 /#search, 커뮤니티 /community.html?tab=talk.
 
-커뮤니티에서 #home만 사용하면 같은 HTML 안의 해시만 바뀌므로 반드시 홈페이지 경로 /를 포함합니다. 상단 검색 입력은 팀 홈페이지의 통합 검색으로 이동해 TMDB 영화·시리즈 결과를 보여 줍니다. 작품정보 메뉴에서 ID 없이 진입하면 기본 작품 대신 페이지 안에 검색창을 표시하며, 검색 결과를 선택하면 해당 영화·시리즈 상세로 이동합니다. 기존 `?movie=`/`?tv=` 상세 경로와 `?tab=talk` 콘텐츠 톡 경로는 유지합니다.
+커뮤니티에서 #home만 사용하면 같은 HTML 안의 해시만 바뀌므로 반드시 홈페이지 경로 /를 포함합니다. 상단 검색 입력은 TMDB 작품 검색 다이얼로그를 열며, 메뉴의 통합 검색은 팀 홈페이지의 검색 화면으로 이동합니다.
 
 메뉴는 본문 렌더링 루트 밖의 HTML로 존재하므로 본문 오류와 독립적입니다. 공통 main.css를 재사용하되 팀 CSS 전체가 제공되지 않았으므로 최종 외관은 팀 레포에서 확인합니다. 향후 공통 메뉴가 바뀌면 community.html의 메뉴도 반영해야 합니다.
 

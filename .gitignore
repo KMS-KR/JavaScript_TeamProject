@@ -8,3 +8,6 @@ node_modules/
 
 # 라이브러리 폴더 (각자 npm install 로 설치)
 node_modules/
+
+# 홈 화면 TOP 10 저장 파일
+.cache/

@@ -1,8 +1,14 @@
-// 종원 - 해시태그 기반 통합 검색
+// 종원 - 해시태그 기반 태그 검색
 import { PLATFORMS, TAG_GROUPS, CONTENTS as SAMPLE } from './data.js';
 
 const MAX_PER_PLATFORM = 10;            // 플랫폼마다 최대 몇 개 보여줄지
-const SAVE_KEY = 'ottpia-my-otts';      // 구독 OTT를 브라우저에 저장할 때 쓰는 이름
+
+// 작품 종류 탭: 전체 / 영화 / 드라마·예능 (서버에는 movie / tv 로 보냄)
+const TYPES = [
+    { id: 'all',   name: '전체' },
+    { id: 'movie', name: '🎬 영화' },
+    { id: 'tv',    name: '📺 드라마·예능' },
+];
 
 const hashQuery = window.location.hash.includes('?')
     ? window.location.hash.slice(window.location.hash.indexOf('?') + 1)
@@ -36,16 +42,39 @@ const state = {
     tags: {},          // 예: { genres: ['액션'], moods: [] ... }
     myOtts: loadMyOtts(),
     onlyMine: false,
-    keyword: titleQuery.toLowerCase(),
+    type: 'all',       // 'all' | 'movie' | 'tv'
 };
 TAG_GROUPS.forEach(g => { state.tags[g.key] = []; });
 
 function loadMyOtts() {
-    try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || []; }
-    catch (e) { return []; }
+    try {
+        const saved = JSON.parse(localStorage.getItem('ottpia-my-otts')) || [];
+        return Array.isArray(saved) ? saved.filter(id => PLATFORMS.some(platform => platform.id === id)) : [];
+    } catch (error) {
+        console.error('저장된 OTT 구독 목록을 불러오지 못했습니다.', error);
+        return [];
+    }
 }
+
 function saveMyOtts() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(state.myOtts)); } catch (e) {}
+    try {
+        localStorage.setItem('ottpia-my-otts', JSON.stringify(state.myOtts));
+    } catch (error) {
+        console.error('OTT 구독 목록을 저장하지 못했습니다.', error);
+    }
+}
+
+function renderOttChips() {
+    const box = document.getElementById('sj-ott-chips');
+    box.innerHTML = PLATFORMS.map(platform => `
+        <button type="button" class="sj-chip ott ${state.myOtts.includes(platform.id) ? 'on' : ''}"
+                style="--sj-color:${platform.color}" data-ott="${platform.id}"
+                aria-pressed="${state.myOtts.includes(platform.id)}">${platform.name}</button>
+    `).join('');
+}
+
+function visiblePlatforms() {
+    return state.onlyMine ? PLATFORMS.filter(platform => state.myOtts.includes(platform.id)) : PLATFORMS;
 }
 
 // 배열에 값이 있으면 빼고, 없으면 넣기 (칩 눌렀다 뗐다)
@@ -54,14 +83,26 @@ function toggle(list, value) {
     if (i === -1) list.push(value); else list.splice(i, 1);
 }
 
-// ── 화면 그리기: OTT 칩
-function renderOttChips() {
-    const box = document.getElementById('sj-ott-chips');
-    box.innerHTML = PLATFORMS.map(p => `
-        <button type="button" class="sj-chip ott ${state.myOtts.includes(p.id) ? 'on' : ''}"
-                style="--sj-color:${p.color}" data-ott="${p.id}"
-                aria-pressed="${state.myOtts.includes(p.id)}">${p.name}</button>
+// ── 화면 그리기: 영화 / 드라마 탭
+function renderTypeTabs() {
+    const box = document.getElementById('sj-types');
+    box.innerHTML = TYPES.map(t => `
+        <button type="button" class="sj-type ${state.type === t.id ? 'on' : ''}" role="tab"
+                data-type="${t.id}" aria-selected="${state.type === t.id}">${t.name}</button>
     `).join('');
+}
+
+// 작품이 지금 고른 종류 탭에 맞는지
+function matchesType(item) {
+    if (state.type === 'all') return true;
+    return state.type === 'movie' ? item.type === '영화' : item.type !== '영화';
+}
+
+// 카드에 붙일 종류 표시: 영화 / 드라마 / 예능
+function kindLabel(item) {
+    if (item.type === '영화') return { text: '영화', cls: 'movie' };
+    if (item.genres.includes('예능')) return { text: '예능', cls: 'show' };
+    return { text: '드라마', cls: 'drama' };
 }
 
 // ── 화면 그리기: 해시태그 칩
@@ -92,10 +133,6 @@ function matchesTags(item) {
     });
 }
 
-function matchesKeyword(item) {
-    return !state.keyword || item.title.toLowerCase().includes(state.keyword);
-}
-
 // 선택한 태그와 몇 개나 겹치는지 (많이 겹칠수록 위로)
 function score(item) {
     let n = 0;
@@ -113,16 +150,12 @@ function byRank(a, b) {
     return score(b) - score(a) || (a.rank ?? 0) - (b.rank ?? 0) || b.year - a.year;
 }
 
-// 지금 보여줄 플랫폼 (구독 중인 OTT만 보기 체크 반영)
-function visiblePlatforms() {
-    return state.onlyMine ? PLATFORMS.filter(p => state.myOtts.includes(p.id)) : PLATFORMS;
-}
 
 // ── 결과 만들기 (1) 내 브라우저가 가진 목록에서 찾기
 //    태그를 안 골랐을 때, 그리고 샘플 데이터로 동작할 때 사용
 //    모자라면 태그가 하나라도 맞는 작품을 "비슷한 작품"으로 채움
 function searchLocal(platformId) {
-    const mine = CONTENTS.filter(item => item.platform === platformId);
+    const mine = CONTENTS.filter(item => item.platform === platformId && matchesType(item));
     const exact = mine.filter(matchesTags).sort(byRank).slice(0, MAX_PER_PLATFORM);
     if (pickedTags().length === 0 || exact.length >= MAX_PER_PLATFORM) return exact;
 
@@ -141,6 +174,7 @@ async function searchServer(platforms) {
     TAG_GROUPS.forEach(g => {
         if (state.tags[g.key].length) params.set(g.key, state.tags[g.key].join(','));
     });
+    if (state.type !== 'all') params.set('type', state.type);
     params.set('otts', platforms.map(p => p.id).join(','));
     const res = await fetch('/api/jongwon/search?' + params);
     if (!res.ok) throw new Error('search failed');
@@ -169,15 +203,17 @@ function linkOf(item) {
 // ── 화면 그리기: 카드 한 장
 function cardHtml(item, i, p, picked) {
     const tags = [...item.genres, ...item.moods];
+    const kind = kindLabel(item);
     const link = linkOf(item);
     const linkAttrs = ` href="${esc(link.href)}" title="작품 정보 보기"${link.lookup ? ` data-title-lookup="${esc(item.title)}" data-media-type="${item.type === '시리즈' ? 'tv' : 'movie'}"` : ''}`;
     return `
         <a class="sj-card ${item.poster ? 'has-poster' : ''} ${item.similar ? 'similar' : ''} is-link" style="--sj-color:${p.color}"${linkAttrs}>
             ${item.poster ? `<img class="sj-card-poster" src="${esc(item.poster)}" alt="${esc(item.title)} 포스터" loading="lazy">` : ''}
             <div class="sj-card-rank">${i + 1}</div>
+            <div class="sj-card-kind ${kind.cls}">${kind.text}</div>
             ${item.similar ? '<div class="sj-card-similar">비슷한 작품</div>' : ''}
             <div class="sj-card-title">${esc(item.title)}</div>
-            <div class="sj-card-meta">${[item.year, item.type, item.country[0]].filter(Boolean).map(esc).join(' · ')}</div>
+            <div class="sj-card-meta">${[item.year, item.country[0]].filter(Boolean).map(esc).join(' · ')}</div>
             <div class="sj-card-line">${esc(item.line) || '줄거리 정보가 아직 없어요.'}</div>
             <div class="sj-card-tags">
                 ${tags.map(t => `<span class="${picked.includes(t) ? 'hit' : ''}">#${esc(t)}</span>`).join('')}
@@ -238,8 +274,9 @@ async function renderResults() {
     const summary = document.getElementById('sj-summary');
     const results = document.getElementById('sj-results');
 
-    if (state.onlyMine && state.myOtts.length === 0) {
-        summary.innerHTML = '';
+    if (state.onlyMine && platforms.length === 0) {
+        summary.textContent = '';
+        results.classList.remove('loading');
         results.innerHTML = '<div class="sj-empty">구독 중인 OTT를 위에서 먼저 골라주세요.</div>';
         return;
     }
@@ -255,7 +292,7 @@ async function renderResults() {
         if (seq !== searchSeq || !document.getElementById('sj-results')) return;   // 그사이 다른 태그를 눌렀거나 페이지를 떠남
         results.classList.remove('loading');
     }
-    const listOf = p => (lists ? lists[p.id] || [] : searchLocal(p.id)).filter(matchesKeyword);
+    const listOf = p => (lists ? lists[p.id] || [] : searchLocal(p.id)).filter(item => matchesType(item));
 
     let exactTotal = 0;
     let similarTotal = 0;
@@ -271,9 +308,8 @@ async function renderResults() {
         return `
             <section class="sj-row" style="--sj-color:${p.color}">
                 <div class="sj-row-head">
-                    <span class="sj-row-name">${p.name}</span>
+                    <span class="sj-brand" style="--b-bg:${p.badge.bg}; --b-fg:${p.badge.fg}; --b-accent:${p.badge.accent}">${p.name}</span>
                     <span class="sj-row-count">${countText}</span>
-                    ${state.myOtts.includes(p.id) ? '<span class="sj-row-mine">구독 중</span>' : ''}
                 </div>
                 ${list.length
                     ? `<div class="sj-scroll">${list.map((item, i) => cardHtml(item, i, p, picked)).join('')}</div>`
@@ -281,10 +317,10 @@ async function renderResults() {
             </section>`;
     }).join('');
 
-    const tagText = picked.length ? picked.map(t => '#' + t).join(' ') : '전체';
-    const keywordText = state.keyword ? ` · 제목에 "${esc(state.keyword)}"` : '';
+    const typeName = { all: '', movie: '영화 · ', tv: '드라마·예능 · ' }[state.type];
+    const tagText = typeName + (picked.length ? picked.map(t => '#' + t).join(' ') : '전체');
     const similarText = similarTotal ? ` + 비슷한 작품 ${similarTotal}개` : '';
-    summary.innerHTML = `<strong>${tagText}</strong>${keywordText} 검색 결과 · ${platforms.length}개 플랫폼에서 <strong>${exactTotal}개</strong>${similarText}`;
+    summary.innerHTML = `<strong>${tagText}</strong> 검색 결과 · ${platforms.length}개 플랫폼에서 <strong>${exactTotal}개</strong>${similarText}`;
     results.innerHTML = rowsHtml;
 
     document.getElementById('sj-source').textContent = source === 'tmdb'
@@ -293,12 +329,25 @@ async function renderResults() {
 }
 
 // ── 클릭 연결
-document.getElementById('sj-ott-chips').addEventListener('click', e => {
-    const btn = e.target.closest('[data-ott]');
-    if (!btn) return;
-    toggle(state.myOtts, btn.dataset.ott);
+document.getElementById('sj-ott-chips').addEventListener('click', event => {
+    const button = event.target.closest('[data-ott]');
+    if (!button) return;
+    toggle(state.myOtts, button.dataset.ott);
     saveMyOtts();
     renderOttChips();
+    renderResults();
+});
+
+document.getElementById('sj-only-mine').addEventListener('change', event => {
+    state.onlyMine = event.target.checked;
+    renderResults();
+});
+
+document.getElementById('sj-types').addEventListener('click', e => {
+    const btn = e.target.closest('[data-type]');
+    if (!btn || btn.dataset.type === state.type) return;
+    state.type = btn.dataset.type;
+    renderTypeTabs();
     renderResults();
 });
 
@@ -307,11 +356,6 @@ document.getElementById('sj-tag-groups').addEventListener('click', e => {
     if (!btn) return;
     toggle(state.tags[btn.dataset.group], btn.dataset.tag);
     renderTagGroups();
-    renderResults();
-});
-
-document.getElementById('sj-only-mine').addEventListener('change', e => {
-    state.onlyMine = e.target.checked;
     renderResults();
 });
 
@@ -346,21 +390,9 @@ document.getElementById('sj-results').addEventListener('click', async event => {
         link.removeAttribute('aria-busy');
     }
 });
-
-// 상단 메뉴의 검색창에 글자를 치면 제목으로도 걸러주기 (검색 페이지에 있을 때만)
-const navSearch = document.querySelector('.search-bar');
-if (navSearch) {
-    navSearch.value = titleQuery;
-    state.keyword = titleQuery.toLowerCase();
-    navSearch.oninput = () => {
-        if (!document.getElementById('sj-results')) return;
-        state.keyword = navSearch.value.trim().toLowerCase();
-        renderResults();
-    };
-}
-
 // ── 처음 한 번 그리기
 renderOttChips();
+renderTypeTabs();
 renderTagGroups();
 document.getElementById('sj-summary').textContent = '작품 정보를 불러오는 중이에요...';
 await Promise.all([loadContents(), renderTitleSearch(titleQuery)]);

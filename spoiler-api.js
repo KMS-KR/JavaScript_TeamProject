@@ -90,14 +90,14 @@ function createSpoilerService({ tmdb, aiKey = '', aiModel = 'gemini-2.5-flash', 
       const qid = movie.wikidataId;
       if (!/^Q[1-9]\d*$/.test(qid || '')) return { movieId: String(id), title: movie.title, source: null, reason: 'TMDB에 연결된 Wikidata ID가 없어 같은 영화의 위키백과 문서를 확정할 수 없어요.' };
       const url = new URL('https://www.wikidata.org/w/api.php');
-      for (const [k, v] of Object.entries({ action: 'wbgetentities', format: 'json', ids: qid, props: 'sitelinks', sitefilter: 'kowiki|enwiki', maxlag: 5 })) url.searchParams.set(k, v);
+      for (const [k, v] of Object.entries({ action: 'wbgetentities', format: 'json', ids: qid, props: 'sitelinks', sitefilter: 'kowiki|enwiki' })) url.searchParams.set(k, v);
       const data = await wiki(url);
       const links = data.entities?.[qid]?.sitelinks || {};
       for (const language of ['ko', 'en']) {
         const title = links[`${language}wiki`]?.title;
         if (!title) continue;
         const wikiUrl = new URL(`https://${language}.wikipedia.org/w/api.php`);
-        for (const [k, v] of Object.entries({ action: 'query', format: 'json', formatversion: 2, prop: 'extracts|info|revisions|pageprops', titles: title, redirects: 1, explaintext: 1, exsectionformat: 'wiki', inprop: 'url', rvprop: 'ids|timestamp', meta: 'siteinfo', siprop: 'rightsinfo', maxlag: 5 })) wikiUrl.searchParams.set(k, v);
+        for (const [k, v] of Object.entries({ action: 'query', format: 'json', formatversion: 2, prop: 'extracts|info|revisions|pageprops', titles: title, redirects: 1, explaintext: 1, exsectionformat: 'wiki', inprop: 'url', rvprop: 'ids|timestamp', meta: 'siteinfo', siprop: 'rightsinfo' })) wikiUrl.searchParams.set(k, v);
         const article = await wiki(wikiUrl);
         const page = article.query?.pages?.[0];
         if (!page || page.missing || page.ns !== 0 || page.pageprops?.disambiguation !== undefined || page.pageprops?.wikibase_item !== qid) continue;

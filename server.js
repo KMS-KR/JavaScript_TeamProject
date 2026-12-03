@@ -15,6 +15,9 @@ app.use(express.json());
 // 종원: 검색 페이지용 TMDB API (키는 .env 에서 읽음)
 require('./api_jongwon')(app);
 
+// 홈 화면 TOP 10 (넷플릭스·티빙 순위)
+const top10 = require('./api_top10').registerTop10Api(app);
+
 // 승우: AI 추천 탭 (Gemini API, 키는 .env 의 GEMINI_API_KEY)
 require('./api_seungwoo')(app);
 
@@ -24,4 +27,5 @@ app.get('*', (req, res) => {
 
 app.listen(PORT, () => {
     console.log(`🚀 서버가 http://localhost:${PORT} 에서 실행 중입니다.`);
+    top10.getAll();   // 첫 방문자가 덜 기다리도록 순위를 미리 받아둠
 });
