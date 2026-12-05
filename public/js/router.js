@@ -1,15 +1,21 @@
 import { loadComponent } from './core.js';
+import { enhanceRowScroll } from './rowscroll.js';
+
+// 화면마다 브라우저 탭 제목을 바꿔줌
+const TITLES = {
+    home: '홈',
+    search: '태그 검색',
+    spoiler: '스포일러',
+    ai: 'AI 추천',
+};
 
 async function loadView() {
     let hash = window.location.hash || '#home';
     const viewName = hash.slice(1).split('?')[0];
     const appRoot = document.getElementById('app-root');
 
-    // 지금 보고 있는 메뉴를 강조
-    document.querySelectorAll('.nav-links a').forEach(link => {
-        if (link.getAttribute('href') === `#${viewName}`) link.setAttribute('aria-current', 'page');
-        else link.removeAttribute('aria-current');
-    });
+    // (현재 메뉴 강조는 site-nav.js 가 합니다)
+    document.title = `${TITLES[viewName] ? `${TITLES[viewName]} · ` : ''}OTT피아`;
 
     try {
         const response = await fetch(`/views/${viewName}.html`);
@@ -17,6 +23,7 @@ async function loadView() {
         appRoot.innerHTML = await response.text();
 
         if (viewName === 'home') {
+            loadComponent('zone-hero', 'home_hero');
             loadComponent('zone-memberB', 'platform_top10_memberB');
         }
         if (viewName === 'search') {
@@ -33,14 +40,17 @@ async function loadView() {
     }
 }
 
-// 홈 화면의 검색창 (홈 화면은 나중에 그려지므로 document 에서 받음)
-document.addEventListener('submit', event => {
-    if (event.target.id !== 'home-search-form') return;
-    event.preventDefault();
-    const query = document.getElementById('home-search-query').value.trim();
-    if (!query) return;
-    window.location.hash = `search?query=${encodeURIComponent(query)}`;
-});
+// 메뉴를 옮기면 화면 맨 위에서 시작 (검색어만 바뀌는 경우는 제외)
+let lastView = null;
+function onNavigate() {
+    const view = (window.location.hash || '#home').slice(1).split('?')[0];
+    if (lastView !== null && view !== lastView) window.scrollTo(0, 0);
+    lastView = view;
+    loadView();
+}
 
-window.addEventListener('hashchange', loadView);
-window.addEventListener('DOMContentLoaded', loadView);
+// 순위·검색 결과 줄에 ‹ › 버튼과 끝 페이드를 자동으로 붙임
+enhanceRowScroll(document.getElementById('app-root'));
+
+window.addEventListener('hashchange', onNavigate);
+window.addEventListener('DOMContentLoaded', onNavigate);

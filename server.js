@@ -4,7 +4,7 @@ const { loadLocalEnv, registerTmdbRoutes } = require('./tmdb-api');
 const { registerSpoilerRoutes } = require('./spoiler-api');
 loadLocalEnv(path.join(__dirname, '.env'));
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 registerTmdbRoutes(app);
 registerSpoilerRoutes(app);
@@ -17,6 +17,9 @@ require('./api_jongwon')(app);
 
 // 홈 화면 TOP 10 (넷플릭스·티빙 순위)
 const top10 = require('./api_top10').registerTop10Api(app);
+
+// AI 추천용 서울 현재 날씨 (Open-Meteo, 키 필요 없음)
+require('./api_weather')(app);
 
 // 승우: AI 추천 탭 (Gemini API, 키는 .env 의 GEMINI_API_KEY)
 require('./api_seungwoo')(app);

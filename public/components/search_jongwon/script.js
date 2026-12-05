@@ -1,13 +1,14 @@
 // 종원 - 해시태그 기반 태그 검색
 import { PLATFORMS, TAG_GROUPS, CONTENTS as SAMPLE } from './data.js';
+import { renderPeople } from '/js/person-credits.js';
 
 const MAX_PER_PLATFORM = 10;            // 플랫폼마다 최대 몇 개 보여줄지
 
 // 작품 종류 탭: 전체 / 영화 / 드라마·예능 (서버에는 movie / tv 로 보냄)
 const TYPES = [
     { id: 'all',   name: '전체' },
-    { id: 'movie', name: '🎬 영화' },
-    { id: 'tv',    name: '📺 드라마·예능' },
+    { id: 'movie', name: '영화' },
+    { id: 'tv',    name: '드라마·예능' },
 ];
 
 const hashQuery = window.location.hash.includes('?')
@@ -174,11 +175,17 @@ function cardHtml(item, i, p, picked) {
     const link = linkOf(item);
     const linkAttrs = ` href="${esc(link.href)}" title="작품 정보 보기"${link.lookup ? ` data-title-lookup="${esc(item.title)}" data-media-type="${item.type === '시리즈' ? 'tv' : 'movie'}"` : ''}`;
     return `
-        <a class="sj-card ${item.poster ? 'has-poster' : ''} ${item.similar ? 'similar' : ''} is-link" style="--sj-color:${p.color}"${linkAttrs}>
-            ${item.poster ? `<img class="sj-card-poster" src="${esc(item.poster)}" alt="${esc(item.title)} 포스터" loading="lazy">` : ''}
-            <div class="sj-card-rank">${i + 1}</div>
-            <div class="sj-card-kind ${kind.cls}">${kind.text}</div>
-            ${item.similar ? '<div class="sj-card-similar">비슷한 작품</div>' : ''}
+        <a class="sj-card ${item.poster ? 'has-poster' : ''} ${item.similar ? 'similar' : ''} is-link" style="--sj-color:${p.color}; --ott:${p.color}"${linkAttrs}>
+            <div class="sj-card-poster">
+                ${item.poster ? `<img src="${esc(item.poster)}" alt="${esc(item.title)} 포스터" loading="lazy">` : `<span class="sj-card-noimg">${esc(item.title)}</span>`}
+                <span class="sj-card-rank rank-badge" aria-label="${i + 1}번째">${i + 1}</span>
+                <span class="sj-card-ott ott-badge"><i></i>${esc(p.name)}</span>
+                <span class="sj-card-hover">작품 정보 보기</span>
+            </div>
+            <div class="sj-card-badges">
+                <span class="sj-card-kind ${kind.cls}">${kind.text}</span>
+                ${item.similar ? '<span class="sj-card-similar">비슷한 작품</span>' : ''}
+            </div>
             <div class="sj-card-title">${esc(item.title)}</div>
             <div class="sj-card-meta">${[item.year, item.country[0]].filter(Boolean).map(esc).join(' · ')}</div>
             <div class="sj-card-line">${esc(item.line) || '줄거리 정보가 아직 없어요.'}</div>
@@ -214,16 +221,19 @@ async function renderTitleSearch(query) {
     box.hidden = false;
     heading.textContent = `"${query}" 작품 검색 중...`;
     results.innerHTML = '';
+    renderPeople(document.getElementById('sj-people'), []);
     try {
         const response = await fetch(`/api/tmdb/search-all?query=${encodeURIComponent(query)}`);
         const data = await response.json();
         if (!response.ok) throw new Error(data.error?.message || '작품 검색에 실패했습니다.');
         if (!Array.isArray(data.results)) throw new Error('작품 검색 결과를 확인할 수 없습니다.');
         if (seq !== titleSearchSeq || !document.getElementById('sj-title-search')) return;
+        const people = Array.isArray(data.people) ? data.people : [];
         heading.textContent = `"${query}" 검색 결과`;
         results.innerHTML = data.results.length
             ? data.results.map(titleResultHtml).join('')
-            : '<p class="sj-empty">검색 결과가 없습니다. 작품명을 확인해 주세요.</p>';
+            : (people.length ? '' : '<p class="sj-empty">검색 결과가 없습니다. 작품명이나 배우 이름을 확인해 주세요.</p>');
+        renderPeople(document.getElementById('sj-people'), people, data.personQuery && data.personQuery !== query ? `'${query}' 대신 '${data.personQuery}'(으)로 찾았어요.` : '');
     } catch (error) {
         if (seq !== titleSearchSeq || !document.getElementById('sj-title-search')) return;
         heading.textContent = `"${query}" 검색을 완료하지 못했습니다.`;

@@ -4,11 +4,16 @@ const TYPES = [
     { id: 'movie', name: '영화' },
     { id: 'tv',    name: '시리즈' },
 ];
-const COLORS = { 'netflix-kr': '#e50914', 'netflix-global': '#e50914', tving: '#ff153c' };
+// 서비스 색은 카드의 OTT 배지 안 작은 점으로만 씁니다 (main.css 의 --ott-* 토큰)
+const OTT = {
+    netflix: { name: '넷플릭스', color: 'var(--ott-netflix)' },
+    tving:   { name: '티빙',     color: 'var(--ott-tving)' },
+};
+const platformOf = id => (id === 'tving' ? 'tving' : 'netflix');
 // 묶음 제목과, 그 안에 들어가는 줄
 const GROUPS = [
-    { title: '넷플릭스 주간 TOP 10', ids: ['netflix-kr', 'netflix-global'] },
-    { title: '티빙 일간 TOP 20',     ids: ['tving'] },
+    { title: '넷플릭스 주간 TOP 10', platform: 'netflix', ids: ['netflix-kr', 'netflix-global'] },
+    { title: '티빙 일간 TOP 20',     platform: 'tving',   ids: ['tving'] },
 ];
 const ROW_NAMES = { 'netflix-kr': '한국', 'netflix-global': '글로벌' };   // 티빙은 줄이 하나라 이름 생략
 
@@ -32,32 +37,35 @@ function dateText(row) {
     return '';
 }
 
-function cardHtml(item) {
+function cardHtml(item, platform) {
     const external = item.source === 'wikipedia';
     const tag = item.href ? 'a' : 'div';
     const link = !item.href ? ''
         : ` href="${esc(item.href)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''}`;
     const meta = [item.season || item.year, item.fromWikipedia ? '출처: 위키백과' : ''].filter(Boolean).map(esc).join(' · ');
+    const ott = OTT[platform];
     return `
         <${tag} class="top10-card" title="${esc(item.overview || item.title)}"${link}>
             <div class="top10-poster">
                 <span class="top10-noimage">${esc(item.title)}</span>
                 ${item.poster ? `<img src="${esc(item.poster)}" data-fallback="${esc(item.fallbackPoster)}" alt="${esc(item.title)} 포스터" loading="lazy">` : ''}
-                <span class="top10-rank">${item.rank}</span>
+                <span class="top10-rank rank-badge" aria-label="${item.rank}위">${item.rank}</span>
+                <span class="top10-ott ott-badge" style="--ott:${ott.color}"><i></i>${ott.name}</span>
+                ${item.href && !external ? '<span class="top10-hover">작품 정보 보기</span>' : ''}
             </div>
             <strong class="top10-title">${esc(item.title)}</strong>
             ${meta ? `<span class="top10-meta">${meta}</span>` : ''}
         </${tag}>`;
 }
 
-function listHtml(row, type) {
+function listHtml(row, type, platform) {
     if (row.error) return `<p class="top10-message">${esc(row.error)}</p>`;
     const list = row.items || row[type];
     if (!list.length) {
         const name = TYPES.find(t => t.id === type).name;
         return `<p class="top10-message">지금 순위에는 ${name} 작품이 없어요.</p>`;
     }
-    return `<div class="top10-scroll">${list.map(cardHtml).join('')}</div>`;
+    return `<div class="top10-scroll">${list.map(item => cardHtml(item, platform)).join('')}</div>`;
 }
 
 function rowElement(row) {
@@ -65,7 +73,7 @@ function rowElement(row) {
     const single = row.id === 'tving';   // 전환 버튼 없이 한 목록
     const section = document.createElement('section');
     section.className = 'top10-row';
-    section.style.setProperty('--top10-color', COLORS[row.id] || '#3b82f6');
+    section.dataset.platform = platformOf(row.id);
 
     const draw = () => {
         section.innerHTML = `
@@ -77,7 +85,7 @@ function rowElement(row) {
                 </div>`}
                 <span class="top10-date">${esc(dateText(row))}</span>
             </div>
-            ${listHtml(row, type)}`;
+            ${listHtml(row, type, platformOf(row.id))}`;
     };
 
     section.addEventListener('click', e => {
@@ -103,10 +111,32 @@ function rowElement(row) {
 function groupElement(group, rows) {
     const element = document.createElement('div');
     element.className = 'top10-group';
+    element.dataset.platform = group.platform;
     element.innerHTML = `<h2>${group.title}</h2>`;
     element.append(...rows.filter(row => group.ids.includes(row.id)).map(rowElement));
     return element;
 }
+
+// ── OTT 필터 칩: 고른 서비스의 순위만 보여주기 (고른 값은 이 브라우저에 기억)
+const FILTER_KEY = 'ottpia:home-ott';
+function currentFilter() {
+    try { return localStorage.getItem(FILTER_KEY) || 'all'; } catch { return 'all'; }
+}
+function applyFilter(value) {
+    document.querySelectorAll('.top10-group').forEach(group => {
+        group.hidden = value !== 'all' && group.dataset.platform !== value;
+    });
+    document.querySelectorAll('.top10-filter [data-ott]').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.ott === value));
+    });
+}
+document.querySelector('.top10-filter')?.addEventListener('click', event => {
+    const button = event.target.closest('[data-ott]');
+    if (!button) return;
+    try { localStorage.setItem(FILTER_KEY, button.dataset.ott); } catch { /* 저장 못 해도 동작에는 문제 없음 */ }
+    applyFilter(button.dataset.ott);
+});
+applyFilter(currentFilter());
 
 async function load() {
     const box = document.getElementById('top10-rows');
@@ -116,6 +146,7 @@ async function load() {
         const { rows } = await res.json();
         if (!box.isConnected) return;   // 그사이 다른 페이지로 갔으면 건너뜀
         box.replaceChildren(...GROUPS.map(group => groupElement(group, rows)));
+        applyFilter(currentFilter());
     } catch (error) {
         box.innerHTML = '<p class="top10-message">TOP 10을 불러오지 못했어요. 서버(npm start)가 켜져 있는지 확인해 주세요.</p>';
     }
