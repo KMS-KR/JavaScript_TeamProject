@@ -85,9 +85,35 @@ function renderTv(tv) {
                         </div>
                     </div>
                 </article>
+                <aside class="oc-detail-aside" id="oc-rec" aria-label="비슷한 시리즈" hidden>
+                    <section class="oc-panel oc-related">
+                        <h2 id="oc-rec-title">함께 살펴볼 시리즈</h2>
+                        <p class="oc-small oc-muted" style="margin-bottom:12px">TMDB가 비슷하다고 분류한 시리즈예요.</p>
+                        <div id="oc-rec-grid"></div>
+                    </section>
+                </aside>
                 <p class="oc-demo-note">작품 정보 출처: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
             </div>
         </main>`;
+}
+
+// 상세 아래 빈 공간: 비슷한 시리즈 5편 (못 불러와도 상세 정보는 그대로 보임)
+async function renderSimilar(tvId) {
+    try {
+        const response = await fetch(`/api/tmdb/tv/${encodeURIComponent(tvId)}/related`);
+        if (!response.ok) return;
+        const data = await response.json();
+        const items = (data.results || []).filter(item => item.poster).slice(0, 5);
+        const box = document.getElementById('oc-rec');
+        if (!items.length || !box) return;
+        document.getElementById('oc-rec-grid').innerHTML = items.map(item => `
+            <a class="oc-related-movie" href="/community.html?tv=${encodeURIComponent(item.id)}">
+                <img class="oc-poster" src="${esc(item.poster)}" alt="${esc(item.title)} 포스터" loading="lazy">
+                <span><strong>${esc(item.title)}</strong><small>시리즈${item.year ? ' · ' + esc(item.year) : ''}</small></span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </a>`).join('');
+        box.hidden = false;
+    } catch { /* 추천을 못 불러와도 괜찮아요 */ }
 }
 
 if (!id || !/^[1-9]\d{0,9}$/.test(id)) {
@@ -100,6 +126,7 @@ if (!id || !/^[1-9]\d{0,9}$/.test(id)) {
         if (!response.ok) throw new Error(data.error?.message || '시리즈 작품 정보를 불러오지 못했습니다.');
         if (!data.tv) throw new Error('시리즈 작품 정보가 비어 있습니다.');
         renderTv(data.tv);
+        renderSimilar(id);
     } catch (error) {
         renderMessage(error.message || '시리즈 작품 정보를 불러오지 못했습니다.', true);
     }

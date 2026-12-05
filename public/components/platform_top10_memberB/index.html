@@ -1,6 +1,15 @@
+<!-- 홈 순위. 클래스는 top10- 로 시작 -->
+<div class="top10-filter" role="group" aria-label="OTT 선택">
+    <span class="top10-filter-label">OTT</span>
+    <button type="button" class="chip" data-ott="all" aria-pressed="true">전체</button>
+    <button type="button" class="chip" data-ott="netflix" aria-pressed="false"><i class="dot" style="--ott:var(--ott-netflix)"></i>넷플릭스</button>
+    <button type="button" class="chip" data-ott="tving" aria-pressed="false"><i class="dot" style="--ott:var(--ott-tving)"></i>티빙</button>
+</div>
 <div id="top10-rows">
     <!-- script.js 가 플랫폼마다 한 줄씩 채움 -->
-    <p class="top10-message">순위를 불러오는 중이에요... (처음에는 시간이 조금 걸려요)</p>
+    <div class="top10-group" aria-busy="true" aria-label="순위를 불러오는 중">
+        <div class="skeleton-row"><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div></div>
+    </div>
 </div>
 <p class="top10-source">
     순위: Netflix Tudum Top 10, TVING · 작품정보: TMDB, 위키백과<br>

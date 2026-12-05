@@ -35,6 +35,52 @@ function reviewLanguage(value) {
   if (!['ko-KR', 'en-US'].includes(language)) throw new ApiError(400, 'INVALID_LANGUAGE', '지원 언어는 ko-KR, en-US입니다.');
   return language;
 }
+// ── 인물 이름 표기 후보: "멧 데이먼" → "맷 데이먼", "키아누리브스" → "키아누 리브스"
+const HANGUL_START = 0xac00;
+const HANGUL_END = 0xd7a3;
+const VOWEL_SWAP = { 1: 5, 5: 1, 3: 7, 7: 3 };   // 중성 ㅐ↔ㅔ, ㅒ↔ㅖ
+function isHangul(ch) { const c = ch.charCodeAt(0); return c >= HANGUL_START && c <= HANGUL_END; }
+function swapVowel(ch) {
+  const code = ch.charCodeAt(0) - HANGUL_START;
+  const jung = Math.floor((code % 588) / 28);
+  if (!(jung in VOWEL_SWAP)) return null;
+  return String.fromCharCode(HANGUL_START + code + (VOWEL_SWAP[jung] - jung) * 28);
+}
+function nameVariants(query, max = 12) {
+  const base = query.trim();
+  const chars = [...base];
+  if (!chars.some(isHangul)) return [];
+  const spaced = [base];
+  // 띄어쓰기 없이 쓴 이름: 한 칸씩 띄워 본 후보 (앞뒤 최소 1글자)
+  if (!base.includes(' ') && chars.length >= 3 && chars.length <= 10) {
+    for (let i = 2; i <= chars.length - 2; i++) spaced.push(chars.slice(0, i).join('') + ' ' + chars.slice(i).join(''));
+    if (chars.length === 3 || chars.length === 4) spaced.push(chars[0] + ' ' + chars.slice(1).join(''));
+  }
+  // 띄어 쓴 이름은 붙여 쓴 후보도
+  if (base.includes(' ')) spaced.push(base.split(' ').join(''));
+  const out = [];
+  const add = (v) => { if (v !== base && !out.includes(v)) out.push(v); };
+  spaced.forEach(add);
+  // ㅐ/ㅔ 를 한 글자씩 바꾼 후보
+  for (const s of spaced) {
+    const list = [...s];
+    list.forEach((ch, i) => {
+      if (!isHangul(ch)) return;
+      const swapped = swapVowel(ch);
+      if (swapped) add(list.slice(0, i).join('') + swapped + list.slice(i + 1).join(''));
+    });
+  }
+  return out.slice(0, max);
+}
+function personRecord(p) {
+  return {
+    id: String(p.id), tmdbId: p.id, name: p.name || '이름 미등록', department: p.known_for_department || '',
+    profile: imageUrl(p.profile_path),
+    knownFor: (p.known_for || []).map((w) => w.title || w.name).filter(Boolean).slice(0, 3),
+  };
+}
+const usablePerson = (p) => !p.adult && Number.isSafeInteger(p.id) && p.id > 0;
+
 function imageUrl(value) {
   return typeof value === 'string' && /^\/[A-Za-z0-9_.-]+\.(jpg|png|webp)$/i.test(value) ? `https://image.tmdb.org/t/p/w500${value}` : '';
 }
@@ -192,8 +238,31 @@ function createTmdbService({ token = '', apiKey = '', requestJSON = upstreamJSON
         Number.isSafeInteger(item.id) &&
         item.id > 0
       ).map((item) => searchRecord(item, item.media_type));
+      let people = (raw.results || [])
+        .filter((item) => item.media_type === 'person' && usablePerson(item))
+        .sort((a, b) => (b.popularity || 0) - (a.popularity || 0))
+        .slice(0, 3)
+        .map(personRecord);
+      let personQuery = query;
+      // 작품도 인물도 없고 한글이면: 띄어쓰기·ㅐ/ㅔ 를 바꾼 표기로 인물만 다시 찾기 (4개씩 나눠서, 찾으면 멈춤)
+      if (!people.length && !results.length && page === 1) {
+        const variants = nameVariants(query);
+        for (let i = 0; i < variants.length && !people.length; i += 4) {
+          const batch = variants.slice(i, i + 4);
+          const answers = await Promise.all(batch.map((v) =>
+            request('/search/person', { query: v, language: 'ko-KR', include_adult: false, page: 1 }).catch(() => ({ results: [] }))));
+          const hit = answers.findIndex((a) => (a.results || []).some(usablePerson));
+          if (hit >= 0) {
+            people = answers[hit].results.filter(usablePerson)
+              .sort((a, b) => (b.popularity || 0) - (a.popularity || 0)).slice(0, 3).map(personRecord);
+            personQuery = batch[hit];
+          }
+        }
+      }
       return {
         results,
+        people,
+        personQuery,
         page: raw.page || page,
         totalPages: Math.min(500, raw.total_pages || 0),
         totalResults: raw.total_results || 0,
@@ -235,6 +304,58 @@ function createTmdbService({ token = '', apiKey = '', requestJSON = upstreamJSON
         seen.add(String(m.id)); return true;
       }).slice(0, 10).map((m) => movieRecord(m));
       return { movieId: String(id), kind, results };
+    },
+    // 배우·감독 한 명의 출연작 (영화 + 시리즈). 토크쇼·뉴스 출연과 포스터 없는 항목은 뺌
+    async personCredits(id) {
+      const [info, credits] = await Promise.all([
+        request('/person/' + id, { language: 'ko-KR' }),
+        request('/person/' + id + '/combined_credits', { language: 'ko-KR' }),
+      ]);
+      if (info.adult) throw new ApiError(404, 'PERSON_NOT_FOUND', '표시할 수 없는 인물입니다.');
+      const ROLE_JOBS = { Director: '연출', Writer: '각본', Screenplay: '각본', Creator: '창작' };
+      const works = new Map();
+      const usable = (w) => ['movie', 'tv'].includes(w.media_type) && !w.adult && Number.isSafeInteger(w.id) && w.poster_path
+        && !(w.genre_ids || []).includes(10763);
+      for (const w of (credits.cast || [])) {
+        if (!usable(w)) continue;
+        // 시리즈에 1~2화만 나온 게스트 출연은 뺌 (화수 정보가 없으면 남김)
+        if (w.media_type === 'tv' && Number.isInteger(w.episode_count) && w.episode_count <= 2) continue;
+        const key = w.media_type + ':' + w.id;
+        const role = w.character && !/^(self|himself|herself)/i.test(w.character) ? w.character + ' 역' : '';
+        if (!works.has(key)) works.set(key, { raw: w, roles: [], self: false });
+        if (role) works.get(key).roles.push(role);
+        else if (/^(self|himself|herself)/i.test(w.character || '')) works.get(key).self = true;   // 본인 출연(시상식·토크 등)
+      }
+      for (const w of (credits.crew || [])) {
+        const label = ROLE_JOBS[w.job];
+        if (!label || !usable(w)) continue;
+        const key = w.media_type + ':' + w.id;
+        if (!works.has(key)) works.set(key, { raw: w, roles: [], self: false });
+        if (!works.get(key).roles.includes(label)) works.get(key).roles.push(label);
+      }
+      // 예능·토크·리얼리티·다큐(10764, 10767, 99)는 영화·드라마와 따로 묶음
+      const isVariety = (w) => (w.genre_ids || []).some((g) => g === 10764 || g === 10767 || g === 99);
+      // 최신작순 (개봉·첫 방영일 기준, 날짜 없는 작품은 맨 뒤)
+      const dateOf = (w) => w.release_date || w.first_air_date || '';
+      const all = [...works.values()]
+        .sort((x, y) => dateOf(y.raw).localeCompare(dateOf(x.raw)) || (y.raw.popularity || 0) - (x.raw.popularity || 0))
+        .map(({ raw, roles, self }) => ({ ...searchRecord(raw, raw.media_type), role: roles.slice(0, 2).join(' · '), variety: isVariety(raw) || (self && !roles.length) }));
+      const results = all.filter((w) => !w.variety).slice(0, 60);
+      const variety = all.filter((w) => w.variety).slice(0, 12);
+      return {
+        person: { id: String(id), name: info.name || '', department: info.known_for_department || '', profile: imageUrl(info.profile_path) },
+        results,
+        variety,
+      };
+    },
+    async relatedTv(id) {
+      const raw = await request(`/tv/${id}/similar`, { language: 'ko-KR', page: 1 });
+      const seen = new Set([String(id)]);
+      const results = (raw.results || []).filter((m) => {
+        if (m.adult || !Number.isSafeInteger(m.id) || m.id <= 0 || seen.has(String(m.id))) return false;
+        seen.add(String(m.id)); return true;
+      }).slice(0, 10).map((m) => searchRecord(m, 'tv'));
+      return { tvId: String(id), results };
     },
     async reviews(id, language, page = 1) {
       const raw = await request(`/movie/${id}/reviews`, { language, page });
@@ -293,8 +414,10 @@ function registerTmdbRoutes(app, { service } = {}) {
     if (typeof query !== 'string' || !query.trim() || query.trim().length > 100) throw new ApiError(400, 'INVALID_QUERY', '검색어를 1~100자로 입력해 주세요.');
     return client.searchMulti(query.trim(), pageNumber(req.query.page));
   }));
+  app.get('/api/tmdb/person/:id/credits', route(async (req) => client.personCredits(positiveInteger(req.params.id, '인물 ID'))));
   app.get('/api/tmdb/movies/:id', route(async (req) => client.movie(positiveInteger(req.params.id, '영화 ID'))));
   app.get('/api/tmdb/tv/:id', route(async (req) => client.tv(positiveInteger(req.params.id, '시리즈 ID'))));
+  app.get('/api/tmdb/tv/:id/related', route(async (req) => client.relatedTv(positiveInteger(req.params.id, '시리즈 ID'))));
   app.get('/api/tmdb/movies/:id/reviews', route(async (req) => client.reviews(positiveInteger(req.params.id, '영화 ID'), reviewLanguage(req.query.language), pageNumber(req.query.page))));
   app.get('/api/tmdb/movies/:id/related', route(async (req) => {
     const id = positiveInteger(req.params.id, '영화 ID');
@@ -306,4 +429,4 @@ function registerTmdbRoutes(app, { service } = {}) {
   return client;
 }
 
-module.exports = { ApiError, loadLocalEnv, positiveInteger, pageNumber, reviewLanguage, movieRecord, tvRecord, searchRecord, upstreamJSON, createTmdbService, registerTmdbRoutes };
+module.exports = { nameVariants, ApiError, loadLocalEnv, positiveInteger, pageNumber, reviewLanguage, movieRecord, tvRecord, searchRecord, upstreamJSON, createTmdbService, registerTmdbRoutes };

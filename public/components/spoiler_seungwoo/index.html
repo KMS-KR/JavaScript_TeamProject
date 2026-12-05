@@ -2,7 +2,7 @@
 <div class="sp">
 
     <header class="sp-intro">
-        <p class="sp-kicker">⚠️ 스포일러 주의</p>
+        <p class="sp-kicker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17.5v.5"/></svg>스포일러 주의</p>
         <h1 class="sp-headline">줄거리부터 결말까지, <em>한 번에</em></h1>
         <p class="sp-lead">영화와 넷플릭스·디즈니+ 같은 OTT 시리즈를 검색하면 줄거리와 결말을 한 창에 정리해 드려요. 시리즈는 시즌을 나누지 않고 작품 전체의 결말을 보여 드려요. 내용은 흐리게 가려져 있으니, 보고 싶은 부분만 눌러서 확인하세요.</p>
     </header>
@@ -12,7 +12,14 @@
         <input id="sp-query" type="search" maxlength="100" autocomplete="off" placeholder="결말이 궁금한 영화나 시리즈 제목을 입력하세요">
         <button type="submit" id="sp-submit">검색</button>
     </form>
+    <div class="sp-recent" id="sp-recent" aria-label="최근 검색" hidden></div>
     <div class="sp-examples" id="sp-examples" aria-label="예시 작품"></div>
+
+    <!-- 검색 전에 비어 보이지 않도록: 지금 순위에 오른 작품 -->
+    <section class="sp-popular" id="sp-popular" aria-labelledby="sp-popular-title" hidden>
+        <h2 class="sp-popular-title" id="sp-popular-title">지금 인기 작품의 결말 보기</h2>
+        <div class="sp-popular-grid" id="sp-popular-grid"></div>
+    </section>
 
     <div class="sp-results" id="sp-results" aria-live="polite"></div>
 
