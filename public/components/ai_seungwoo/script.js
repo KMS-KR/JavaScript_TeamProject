@@ -1,6 +1,6 @@
 // 승우: AI 추천 탭 화면 담당
 // AI 호출은 서버(api_seungwoo.js)가 하고, 여기서는 결과를 받아 화면에 그리기만 합니다.
-//   - 오늘의 AI 픽:      GET  /api/seungwoo/today
+//   - AI 채팅 추천:      POST /api/seungwoo/chat
 //   - 상황별 큐레이션:   POST /api/seungwoo/curate
 //   - 지금 날씨(자동):   GET  /api/weather   (api_weather.js, 서울 기준)
 // 영화와 OTT 시리즈를 함께 추천합니다. 포스터·시즌 수·볼 수 있는 OTT 는 서버가 TMDB 에서 찾아 붙여 줍니다.
@@ -99,36 +99,107 @@ function ottHtml(m, small = false) {
     return p ? `<div class="sw-otts">${ottBadge(`${p.name}에서 바로 보기`, p.color)}</div>` : '';
 }
 
-// ── 오늘의 AI 픽
-async function loadToday() {
-    const d = new Date();
-    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    try {
-        const res = await fetch(`/api/seungwoo/today?date=${date}`);
-        const data = await res.json();
-        const m = data.movie;
-        if (!$('sw-today')) return;            // 그사이 다른 페이지로 갔으면 중단
+// ── AI 채팅 추천 (Gemini 와 대화)
+const CHAT_START_CHIPS = ['웃긴 영화 추천해줘', '울고 싶어', '긴장감 넘치는 거', '잔잔한 힐링 영화', '정주행할 시리즈'];
+const chatMsgs = [];     // 서버로 보내는 대화 기록 ({role, content})
+let chatBusy = false;
 
-        $('sw-today-date').textContent = `${data.label} · 하루에 한 편, 매일 바뀌어요`;
-        $('sw-today').innerHTML = `
-            <div class="sw-today-poster">${posterHtml(m, 'is-large')}</div>
-            <div class="sw-today-body">
-                <p class="sw-theme">오늘의 테마 <strong>${esc(data.theme.name)}</strong></p>
-                <h3 class="sw-title">${esc(m.title)}${m.originalTitle && m.originalTitle !== m.title ? `<small>${esc(m.originalTitle)}</small>` : ''}</h3>
-                ${metaHtml(m)}
-                <p class="sw-hook">${esc(m.hook)}</p>
-                <dl class="sw-why">
-                    <div><dt>왜 오늘 이 ${m.type === 'tv' ? '시리즈' : '영화'}?</dt><dd>${esc(m.whyToday)}</dd></div>
-                    <div><dt>관전 포인트</dt><dd>${esc(m.watchPoint)}</dd></div>
-                    <div><dt>이런 분께 추천해요</dt><dd>${esc(m.forWhom)}</dd></div>
-                </dl>
-                ${ottHtml(m)}
-                ${detailLink(m)}
-                ${data.notice ? `<p class="sw-notice">${esc(data.notice)} 지금은 기본 추천을 보여드려요.</p>` : ''}
-            </div>`;
+function chatScroll() {
+    const log = $('sw-chat-log');
+    if (log) log.scrollTop = log.scrollHeight;   // 페이지가 아니라 대화창만 내림
+}
+
+function pickHtml(p) {
+    return `<article class="sw-chat-pick">
+        ${posterHtml(p, 'is-small')}
+        <div>
+            ${metaHtml(p)}
+            <h5>${esc(p.title)}</h5>
+            <p>${esc(p.reason)}</p>
+            ${ottHtml(p, true)}
+            ${detailLink(p)}
+        </div>
+    </article>`;
+}
+
+function addBubble(role, text, extra = '', cls = '') {
+    const log = $('sw-chat-log');
+    if (!log) return null;
+    const el = document.createElement('div');
+    el.className = `sw-bubble is-${role} ${cls}`.trim();
+    el.innerHTML = `<p>${esc(text)}</p>${extra}`;
+    log.appendChild(el);
+    chatScroll();
+    return el;
+}
+
+function renderChatChips(list) {
+    const box = $('sw-chat-chips');
+    if (!box) return;
+    box.innerHTML = list.map(c => `<button type="button" class="chip sw-chat-chip" data-text="${esc(c)}">${esc(c)}</button>`).join('');
+}
+
+function setChatBusy(on) {
+    chatBusy = on;
+    const input = $('sw-chat-input');
+    const send = $('sw-chat-send');
+    if (!input || !send) return;
+    input.disabled = on;
+    send.disabled = on;
+    send.textContent = on ? '생각 중...' : '보내기';
+    if (!on) input.focus({ preventScroll: true });
+}
+
+async function sendChat(raw) {
+    const text = String(raw || '').trim();
+    if (!text || chatBusy) return;
+    $('sw-chat-input').value = '';
+    renderChatChips([]);
+    addBubble('user', text);
+    chatMsgs.push({ role: 'user', content: text });
+    setChatBusy(true);
+    const typing = addBubble('ai', '', '', 'is-typing');
+    if (typing) typing.innerHTML = '<span class="sw-dots" aria-label="AI가 답을 쓰는 중"><i></i><i></i><i></i></span>';
+
+    try {
+        const res = await fetch('/api/seungwoo/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ messages: chatMsgs }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || '답을 받지 못했어요.');
+        if (!$('sw-chat-log')) return;           // 그사이 다른 페이지로 갔으면 중단
+        typing?.remove();
+
+        const picks = Array.isArray(data.picks) ? data.picks : [];
+        const extra = (picks.length ? `<div class="sw-chat-picks">${picks.map(pickHtml).join('')}</div>` : '')
+            + (data.notice ? `<p class="sw-notice">${esc(data.notice)} 지금은 기본 추천으로 답하고 있어요.</p>` : '');
+        addBubble('ai', data.reply, extra);
+        // 다음 대화에서 같은 작품을 또 추천하지 않도록 제목도 기록에 남김
+        chatMsgs.push({ role: 'assistant', content: `${data.reply}${picks.map(p => ` 「${p.title}」`).join('')}` });
+        renderChatChips(data.chips?.length ? data.chips : ['다른 거 추천해줘', '더 가벼운 거']);
     } catch (e) {
-        if ($('sw-today')) $('sw-today').innerHTML = '<div class="sw-loading">오늘의 픽을 불러오지 못했어요. 서버가 켜져 있는지 확인해 주세요.</div>';
+        chatMsgs.pop();                          // 실패한 질문은 기록에서 빼서 다시 보낼 수 있게
+        typing?.remove();
+        addBubble('ai', `답을 받지 못했어요. ${e.message || ''} 서버가 켜져 있는지 확인하고 다시 보내 주세요.`);
+        renderChatChips(CHAT_START_CHIPS);
+    } finally {
+        if ($('sw-chat-log')) setChatBusy(false);
     }
+}
+
+function initChat() {
+    addBubble('ai', '안녕하세요! 오늘 어떤 영화나 시리즈가 보고 싶으세요? 기분, 같이 보는 사람, 싫은 장르 등을 편하게 말해 주세요.');
+    renderChatChips(CHAT_START_CHIPS);
+    $('sw-chat-form').addEventListener('submit', e => {
+        e.preventDefault();
+        sendChat($('sw-chat-input').value);
+    });
+    $('sw-chat-chips').addEventListener('click', e => {
+        const chip = e.target.closest('.sw-chat-chip');
+        if (chip) sendChat(chip.dataset.text);
+    });
 }
 
 // ── 상황별 큐레이션
@@ -312,7 +383,7 @@ $('sw-result').addEventListener('click', e => {
 // ── 시작
 renderPicker();
 detectWeather();
-loadToday();
+initChat();
 
 (async () => {
     try {    // TMDB 키가 있으면 실시간 작품 목록으로 OTT 배지 표시
