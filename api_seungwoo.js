@@ -1047,6 +1047,6 @@ module.exports = function registerSeungwooApi(app) {
     });
 
     console.log(apiKey()
-        ? `🤖 AI 추천(승우): Gemini 연결 준비 완료 (모델: ${model()})`
+        ? `🤖 AI 추천: Gemini 연결 준비 완료 (모델: ${model()})`
         : 'ℹ️  GEMINI_API_KEY가 없어서 AI 추천은 기본 모드로 동작합니다. (.env 파일 확인)');
 };
