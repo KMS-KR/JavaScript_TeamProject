@@ -3,17 +3,16 @@
 // 2) 줄거리 + 결말        GET /api/seungwoo/spoiler?type=movie|tv&tmdbId=...   (서버: api_seungwoo.js)
 // 시리즈는 시즌을 나누지 않고 작품 전체의 결말만 보여 줍니다. 국내 OTT 정보도 같이 보여 줍니다.
 // 줄거리와 결말은 처음에 흐리게(블러) 가려 두고, 버튼을 눌러야 보입니다.
+import { esc, detailUrl } from '/js/utils.js';
 
 const EXAMPLES = ['기생충', '인셉션', '식스 센스', '오징어 게임', '더 글로리', '브레이킹 배드'];
 const TYPE_LABEL = { movie: '영화', tv: '시리즈' };
+const RECENT_KEY = 'ottpia:spoiler-recent';   // 최근 검색은 이 브라우저에만 저장
 
 const $ = id => document.getElementById(id);
 let requestNo = 0;   // 검색을 빠르게 여러 번 해도 마지막 결과만 그리기
 
 // 외부 데이터에 < > 같은 기호가 있어도 화면이 깨지지 않게
-function esc(v) {
-    return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
 const paragraphs = str => String(str || '').split('\n').map(s => s.trim()).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('');
 
 function posterHtml(movie) {
@@ -22,10 +21,64 @@ function posterHtml(movie) {
         : `<div class="sp-poster sp-poster-empty" aria-hidden="true"><span>${esc((movie.title || '?')[0])}</span></div>`;
 }
 
+// ── 최근 검색 (이 브라우저에만 저장, 최대 5개)
+function loadRecent() {
+    try {
+        const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+        return Array.isArray(list) ? list.filter(t => typeof t === 'string').slice(0, 5) : [];
+    } catch { return []; }
+}
+function saveRecent(list) {
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 5))); } catch { /* 저장 못 해도 동작에는 문제 없음 */ }
+}
+function rememberTitle(title) {
+    const clean = String(title || '').trim();
+    if (!clean || clean === '선택한 작품') return;
+    saveRecent([clean, ...loadRecent().filter(t => t !== clean)]);
+    renderRecent();
+}
+function renderRecent() {
+    const box = $('sp-recent');
+    if (!box) return;
+    const list = loadRecent();
+    box.hidden = !list.length;
+    box.innerHTML = list.length
+        ? '<span>최근 검색</span>' + list.map(t => `<span class="sp-recent-item"><button type="button" class="sp-example" data-title="${esc(t)}">${esc(t)}</button><button type="button" class="sp-recent-x" data-remove="${esc(t)}" aria-label="${esc(t)} 삭제">✕</button></span>`).join('')
+        : '';
+}
+
+// ── 검색 전 화면: 지금 순위에 오른 작품 (홈 순위 API 재사용)
+async function loadPopular() {
+    try {
+        const res = await fetch('/api/top10');
+        if (!res.ok) throw new Error('top10 failed');
+        const { rows } = await res.json();
+        const byId = Object.fromEntries(rows.map(r => [r.id, r]));
+        const pool = [
+            ...(byId['netflix-kr']?.movie || []).slice(0, 3),
+            ...(byId['netflix-kr']?.tv || []).slice(0, 2),
+            ...(byId.tving?.items || byId.tving?.movie || []).slice(0, 3),
+        ];
+        const seen = new Set();
+        const picks = pool.filter(item => item.poster && !seen.has(item.title) && seen.add(item.title)).slice(0, 6);
+        if (!picks.length || !$('sp-popular')) return;
+        $('sp-popular-grid').innerHTML = picks.map(item => `
+            <button type="button" class="sp-pop" data-title="${esc(item.title)}">
+                <span class="sp-pop-poster"><img src="${esc(item.poster)}" alt="" loading="lazy"><span class="sp-pop-lock">결말 포함</span></span>
+                <strong>${esc(item.title)}</strong>
+            </button>`).join('');
+        $('sp-popular').hidden = false;
+    } catch (e) { /* 순위를 못 불러오면 이 칸만 비워 둠 */ }
+}
+function hidePopular() {
+    if ($('sp-popular')) $('sp-popular').hidden = true;
+}
+
 // ── 1. 검색
 async function search(query) {
     query = query.trim();
     if (!query) return;
+    hidePopular();
     const no = ++requestNo;
     $('sp-card').hidden = true;
     $('sp-results').innerHTML = '<p class="sp-loading">작품을 찾는 중이에요...</p>';
@@ -70,6 +123,7 @@ async function search(query) {
 // ── 2. 줄거리 + 결말 불러오기
 async function openSpoiler(picked, extraNotice = '') {
     const no = ++requestNo;
+    hidePopular();
     const card = $('sp-card');
     card.hidden = false;
     card.innerHTML = `<p class="sp-loading">「${esc(picked.title)}」의 줄거리와 결말을 정리하고 있어요...<br><small>AI 요약은 10초 정도 걸릴 수 있어요.</small></p>`;
@@ -87,6 +141,7 @@ async function openSpoiler(picked, extraNotice = '') {
         // 검색 결과에 있던 포스터·연도를 우선 사용
         const movie = { ...data.movie, tmdbId: picked.tmdbId || null, poster: picked.poster || data.movie.poster, year: picked.year || data.movie.year };
         renderCard(movie, data, [extraNotice, data.notice].filter(Boolean).join(' '));
+        rememberTitle(data.movie?.title || picked.title);
     } catch (e) {
         if (no === requestNo && $('sp-card')) {
             card.innerHTML = `<p class="sp-empty">${esc(e.message || '줄거리를 불러오지 못했어요.')}</p>`;
@@ -152,7 +207,7 @@ function renderCard(movie, data, notice) {
                 <h2 class="sp-title">${esc(movie.title)}${sub ? `<small>${esc(sub)}</small>` : ''}</h2>
                 ${movie.overview ? `<p class="sp-overview"><span>스포일러 없는 소개</span>${esc(movie.overview)}</p>` : ''}
                 ${providersHtml(data.providers)}
-                ${movie.type === 'movie' && movie.tmdbId ? `<a class="sp-detail-link" href="/community.html?movie=${encodeURIComponent(movie.tmdbId)}">작품 정보로 돌아가기</a>` : ''}
+                ${movie.type === 'movie' && movie.tmdbId ? `<a class="sp-detail-link" href="${detailUrl('movie', movie.tmdbId)}">작품 정보로 돌아가기</a>` : ''}
             </div>
         </div>
 
@@ -213,6 +268,23 @@ $('sp-examples').innerHTML = '<span>예시</span>' + EXAMPLES.map(t => `<button 
 $('sp-examples').querySelectorAll('.sp-example').forEach(btn => {
     btn.addEventListener('click', () => { $('sp-query').value = btn.textContent; search(btn.textContent); });
 });
+// 최근 검색(다시 검색 / 삭제)과 인기 작품 카드
+$('sp-recent').addEventListener('click', e => {
+    const remove = e.target.closest('[data-remove]');
+    if (remove) {
+        saveRecent(loadRecent().filter(t => t !== remove.dataset.remove));
+        renderRecent();
+        return;
+    }
+    const again = e.target.closest('[data-title]');
+    if (again) { $('sp-query').value = again.dataset.title; search(again.dataset.title); }
+});
+$('sp-popular').addEventListener('click', e => {
+    const pop = e.target.closest('[data-title]');
+    if (pop) { $('sp-query').value = pop.dataset.title; search(pop.dataset.title); }
+});
+renderRecent();
+loadPopular();
 $('sp-search').addEventListener('submit', e => { e.preventDefault(); search($('sp-query').value); });
 
 const linkedMovieId = new URLSearchParams(location.search).get('movie');

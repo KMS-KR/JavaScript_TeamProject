@@ -6,45 +6,58 @@
         <h1 class="sw-headline">오늘 볼 영화·시리즈, <em>AI가 대신 골라드려요</em></h1>
     </header>
 
-    <!-- 1. 오늘의 AI 픽 -->
-    <section class="sw-section" aria-labelledby="sw-today-title">
-        <div class="sw-section-head">
-            <h2 class="sw-section-title" id="sw-today-title">오늘의 AI 픽</h2>
-            <p class="sw-section-sub" id="sw-today-date"></p>
+    <!-- 1. 상황별 맞춤 큐레이션: 왼쪽에서 기분만 고르면 오른쪽에 바로 결과 -->
+    <section class="sw-section" aria-labelledby="sw-curate-title">
+        <h2 class="sw-section-title" id="sw-curate-title">지금 기분에 맞는 작품 찾기</h2>
+
+        <div class="sw-layout">
+            <div class="sw-picker" id="sw-picker">
+                <div class="sw-context" id="sw-context" aria-live="polite"></div>
+                <div class="sw-manual" id="sw-manual" hidden>
+                    <div class="sw-step">
+                        <h3 class="sw-step-title">날씨</h3>
+                        <div class="sw-chips" data-key="weather"></div>
+                    </div>
+                    <div class="sw-step">
+                        <h3 class="sw-step-title">요일</h3>
+                        <div class="sw-chips" data-key="day"></div>
+                    </div>
+                </div>
+
+                <div class="sw-step">
+                    <h3 class="sw-step-title">지금 기분은?</h3>
+                    <div class="sw-moods" data-key="mood" role="group" aria-label="지금 기분"></div>
+                </div>
+                <div class="sw-step">
+                    <h3 class="sw-step-title">어디서 볼 건가요? <small>선택</small></h3>
+                    <div class="sw-chips" data-key="ott"></div>
+                </div>
+                <p class="sw-hint" id="sw-hint" role="status"></p>
+                <button type="button" class="btn btn-primary sw-go" id="sw-go">이 기분으로 추천받기</button>
+            </div>
+
+            <div class="sw-result" id="sw-result" aria-live="polite">
+                <div class="sw-placeholder">
+                    <p>기분을 고르고 <strong>추천받기</strong>를 누르면<br>여기에 AI가 고른 작품이 나와요.</p>
+                </div>
+            </div>
         </div>
-        <article class="sw-today" id="sw-today" aria-live="polite">
-            <div class="sw-loading">AI가 오늘의 작품을 고르는 중이에요...</div>
-        </article>
     </section>
 
-    <!-- 2. 상황별 맞춤 큐레이션 -->
-    <section class="sw-section" aria-labelledby="sw-curate-title">
+    <!-- 2. AI와 대화로 추천받기 (예전 "오늘의 AI 픽" 자리) -->
+    <section class="sw-section" aria-labelledby="sw-chat-title">
         <div class="sw-section-head">
-            <h2 class="sw-section-title" id="sw-curate-title">상황별 맞춤 큐레이션</h2>
-            <p class="sw-section-sub">지금 상황 세 가지만 골라 주세요. 영화와 OTT 시리즈 중에서 AI가 골라 드려요.</p>
+            <h2 class="sw-section-title" id="sw-chat-title">AI와 대화로 추천받기</h2>
+            <p class="sw-section-sub">보고 싶은 느낌을 편하게 말해 보세요. 마음에 안 들면 "다른 거"라고 하면 돼요.</p>
         </div>
-
-        <div class="sw-picker">
-            <div class="sw-step">
-                <h3 class="sw-step-title"><span>1</span>지금 날씨는?</h3>
-                <div class="sw-chips" data-key="weather"></div>
-            </div>
-            <div class="sw-step">
-                <h3 class="sw-step-title"><span>2</span>오늘은 무슨 요일?</h3>
-                <div class="sw-chips" data-key="day"></div>
-            </div>
-            <div class="sw-step">
-                <h3 class="sw-step-title"><span>3</span>지금 기분은?</h3>
-                <div class="sw-chips" data-key="mood"></div>
-            </div>
-            <div class="sw-step">
-                <h3 class="sw-step-title"><span>4</span>어디서 볼 건가요? <small>선택</small></h3>
-                <div class="sw-chips" data-key="ott"></div>
-            </div>
-            <button type="button" class="sw-go" id="sw-go" disabled>날씨와 기분을 골라 주세요</button>
+        <div class="sw-chat">
+            <div class="sw-chat-log" id="sw-chat-log" role="log" aria-live="polite" aria-label="AI와의 대화"></div>
+            <div class="sw-chat-chips" id="sw-chat-chips"></div>
+            <form class="sw-chat-form" id="sw-chat-form" autocomplete="off">
+                <input type="text" id="sw-chat-input" maxlength="300" placeholder="예: 비 오는 날 혼자 보기 좋은 잔잔한 영화" aria-label="AI에게 보낼 메시지">
+                <button type="submit" class="btn btn-primary" id="sw-chat-send">보내기</button>
+            </form>
         </div>
-
-        <div class="sw-result" id="sw-result" aria-live="polite"></div>
     </section>
 
     <p class="sw-foot" id="sw-foot"></p>
