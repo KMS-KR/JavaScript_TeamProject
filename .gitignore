@@ -1,13 +1,10 @@
-# API 키 및 환경변수 파일 숨기기
-.env.local
-node_modules/
+# API 키 등 환경변수 (절대 올리지 않기)
 .env
 .env.*
 !.env.example
-=======
 
 # 라이브러리 폴더 (각자 npm install 로 설치)
 node_modules/
 
-# 홈 화면 TOP 10 저장 파일
+# 순위·오늘의 AI 픽 저장 파일
 .cache/

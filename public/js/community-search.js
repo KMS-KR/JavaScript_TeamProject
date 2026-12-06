@@ -1,3 +1,4 @@
+import { esc, detailUrl } from './utils.js';
 import { renderPeople } from '/js/person-credits.js';
 
 const root = document.getElementById('root');
@@ -5,22 +6,9 @@ const params = new URLSearchParams(window.location.search);
 const initialQuery = params.get('query')?.trim() || '';
 let requestSequence = 0;
 
-function esc(value) {
-    return String(value ?? '').replace(/[&<>"']/g, character => ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;',
-    }[character]));
-}
-
 function detailHref(item) {
-    const id = Number(item.id);
-    if (!Number.isSafeInteger(id) || id <= 0) return null;
-    if (item.mediaType === 'movie') return `/community.html?movie=${encodeURIComponent(String(id))}`;
-    if (item.mediaType === 'tv') return `/community.html?tv=${encodeURIComponent(String(id))}`;
-    return null;
+    if (item.mediaType !== 'movie' && item.mediaType !== 'tv') return null;   // 인물 등은 링크 없음
+    return detailUrl(item.mediaType, item.id) || null;
 }
 
 function resultHtml(item) {

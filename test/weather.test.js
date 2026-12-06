@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const registerWeatherApi = require('../api_weather');
+const registerWeatherApi = require('../server/api_weather');
 const { mapWeather } = registerWeatherApi;
 
 test('날씨 코드와 기온을 AI 추천의 날씨 값으로 바꾼다', () => {

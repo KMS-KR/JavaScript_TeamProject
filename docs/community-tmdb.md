@@ -3,7 +3,7 @@
 ## 구조
 
 - server.js: 첨부된 기존 Express 4 서버에 TMDB API를 등록. public 정적 제공과 홈페이지 fallback 유지.
-- tmdb-api.js: Node 기본 https로 TMDB v3 호출. 추가 npm 패키지 없음.
+- server/tmdb-api.js: Node 기본 https로 TMDB v3 호출. 추가 npm 패키지 없음.
 - public/community.html: 상단 사이트 메뉴 + 커뮤니티 진입점. 기존 public/index.html 교체 금지.
 - public/css/community.css: 전용 스타일.
 - public/js/community.js: 실행용 빌드 번들. React를 팀 package.json에 추가하지 않아도 동작.

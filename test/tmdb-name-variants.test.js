@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const express = require('express');
-const { createTmdbService, registerTmdbRoutes, nameVariants } = require('../tmdb-api');
+const { createTmdbService, registerTmdbRoutes, nameVariants } = require('../server/tmdb-api');
 
 test('이름 표기 후보: ㅐ/ㅔ 혼동과 띄어쓰기를 바꿔 본다', () => {
   assert.ok(nameVariants('멧 데이먼').includes('맷 데이먼'));

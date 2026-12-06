@@ -1,16 +1,6 @@
+import { esc, detailUrl } from './utils.js';
 const root = document.getElementById('tv-root');
 const id = new URLSearchParams(window.location.search).get('tv');
-const detailLink = document.getElementById('oc-nav-detail');
-
-function esc(value) {
-    return String(value ?? '').replace(/[&<>"']/g, character => ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;',
-    }[character]));
-}
 
 function renderMessage(message, isError = false) {
     root.hidden = false;
@@ -31,7 +21,6 @@ function fact(label, value) {
 
 function renderTv(tv) {
     document.title = `${tv.title} — 작품 정보`;
-    if (detailLink) detailLink.href = `/community.html?tv=${encodeURIComponent(tv.id)}`;
 
     const facts = [
         fact('방영', tv.year),
@@ -107,7 +96,7 @@ async function renderSimilar(tvId) {
         const box = document.getElementById('oc-rec');
         if (!items.length || !box) return;
         document.getElementById('oc-rec-grid').innerHTML = items.map(item => `
-            <a class="oc-related-movie" href="/community.html?tv=${encodeURIComponent(item.id)}">
+            <a class="oc-related-movie" href="${detailUrl('tv', item.id)}">
                 <img class="oc-poster" src="${esc(item.poster)}" alt="${esc(item.title)} 포스터" loading="lazy">
                 <span><strong>${esc(item.title)}</strong><small>시리즈${item.year ? ' · ' + esc(item.year) : ''}</small></span>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>

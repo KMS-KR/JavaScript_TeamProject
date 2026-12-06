@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const express = require('express');
-const { createTmdbService, registerTmdbRoutes } = require('../tmdb-api');
+const { createTmdbService, registerTmdbRoutes } = require('../server/tmdb-api');
 
 test('시리즈 상세에 보여줄 비슷한 시리즈를 자기 자신과 성인물을 빼고 돌려준다', async t => {
   const service = createTmdbService({

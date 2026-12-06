@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const express = require('express');
-const { createTmdbService, registerTmdbRoutes } = require('../tmdb-api');
+const { createTmdbService, registerTmdbRoutes } = require('../server/tmdb-api');
 
 function createMockService() {
   return createTmdbService({

@@ -33,10 +33,6 @@
     --header-h: 64px;
     --tabbar-h: 64px;
 
-    /* 예전 컴포넌트 CSS 가 쓰던 이름 (새 이름으로 연결) */
-    --bg-color: var(--bg);
-    --text-color: var(--text);
-    --primary-color: var(--primary);
     --nav-bg: rgba(11, 13, 18, 0.96);
 }
 @media (max-width: 760px) { :root { --gutter: 16px; } }
