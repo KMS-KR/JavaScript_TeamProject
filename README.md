@@ -21,12 +21,13 @@ index.html + js/router.js                  /api/top10      → api_top10.js     
   #home    → components/home_hero          /api/seungwoo/* → api_seungwoo.js        Google Gemini, 위키백과
            → components/platform_top10_…   /api/jongwon/*  → api_jongwon.js         TMDB
   #search  → components/search_jongwon     /api/tmdb/*     → tmdb-api.js            TMDB
-  #ai      → components/ai_seungwoo        /api/spoilers/* → spoiler-api.js         TMDB, 위키백과
+  #ai      → components/ai_seungwoo
   #spoiler → components/spoiler_seungwoo   /api/weather    → api_weather.js         Open-Meteo
-community.html (작품 정보 페이지)
+community.html (작품 정보: 검색 / 영화 상세 / 시리즈 상세)
 ```
 
 - 화면은 `fetch('/api/...')`로만 데이터를 받습니다. **API 키는 서버의 `.env`에만** 있고 브라우저 코드에는 없습니다.
+- 모든 화면은 React 같은 프레임워크 없이 **HTML·CSS·JavaScript(ES 모듈)만**으로 만들었습니다.
 - `index.html`은 한 페이지 앱입니다. `router.js`가 주소의 `#home`, `#search` 등을 보고 `views/*.html` 껍데기를 넣은 뒤, `core.js`의 `loadComponent()`가 해당 컴포넌트(html·css·js)를 불러옵니다.
 
 ## 폴더 구조
@@ -36,7 +37,6 @@ server.js                서버 시작 파일 (기능별 API 를 순서대로 �
 server/
   env.js                 .env 읽기 (한 곳에서만)
   tmdb-api.js            작품 검색·상세·비슷한 작품·배우 출연작 (+ 이름 표기 보정)
-  spoiler-api.js         작품 정보 페이지의 스포일러 요약
   api_jongwon.js         태그 검색 (TMDB 조건 검색)
   api_top10.js           넷플릭스·티빙 순위 수집 + 캐시
   api_seungwoo.js        AI 추천(큐레이션·채팅·오늘의 픽), 스포일러 탭
@@ -53,8 +53,8 @@ public/
     rowscroll.js         가로 포스터 줄의 ‹ › 버튼
     person-credits.js    배우 이름 검색 결과 (태그 검색·작품 정보 공용)
     community-search.js  작품 정보 첫 화면 (검색 + 추천 5편)
+    movie-detail.js      영화 상세 (별점·한줄평·보고 싶은 작품·함께 살펴볼 작품)
     tv-detail.js         시리즈 상세
-    community.js         영화 상세 (빌드된 번들, 직접 수정하지 않음)
   css/main.css           디자인 토큰(색·간격) + 공통 부품
   css/community.css      작품 정보 페이지 전용
 test/                    node --test 로 도는 서버 테스트
@@ -66,11 +66,11 @@ docs/                    점검 문서, 외부 라이선스 고지
 
 | 화면 | 화면 코드 | 서버 코드 | 담당 |
 |---|---|---|---|
-| 홈 (오늘의 AI 픽, 순위) | `components/home_hero`, `components/platform_top10_memberB` | `api_top10.js`, `api_seungwoo.js` | 민성, memberB |
+| 홈 (오늘의 AI 픽, 순위) | `components/home_hero`, `components/platform_top10_memberB` | `api_top10.js`, `api_seungwoo.js` | 민성 |
 | 태그 검색 + 제목·배우 검색 | `components/search_jongwon`, `js/person-credits.js` | `api_jongwon.js`, `tmdb-api.js` | 종원 |
 | AI 추천 | `components/ai_seungwoo` | `api_seungwoo.js`, `api_weather.js` | 승우 |
 | 스포일러 | `components/spoiler_seungwoo` | `api_seungwoo.js` | 승우 |
-| 작품 정보 | `community.html`, `js/community-search.js`, `js/tv-detail.js` | `tmdb-api.js`, `spoiler-api.js` | 작품 정보 담당 |
+| 작품 정보 | `community.html`, `js/community-search.js`, `js/movie-detail.js`, `js/tv-detail.js` | `tmdb-api.js` | 규빈 |
 | 공통 (헤더, 디자인) | `js/site-nav.js`, `js/utils.js`, `css/main.css`, `DESIGN.md` | `server.js`, `server/env.js` | 민성 |
 
 ## 코드 규칙

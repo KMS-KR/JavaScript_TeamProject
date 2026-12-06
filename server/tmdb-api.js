@@ -14,11 +14,6 @@ function positiveInteger(value, name, max = 2147483647) {
   return Number(value);
 }
 function pageNumber(value) { return value === undefined ? 1 : positiveInteger(value, '페이지', 500); }
-function reviewLanguage(value) {
-  const language = value === undefined ? 'ko-KR' : value;
-  if (!['ko-KR', 'en-US'].includes(language)) throw new ApiError(400, 'INVALID_LANGUAGE', '지원 언어는 ko-KR, en-US입니다.');
-  return language;
-}
 // ── 인물 이름 표기 후보: "멧 데이먼" → "맷 데이먼", "키아누리브스" → "키아누 리브스"
 const HANGUL_START = 0xac00;
 const HANGUL_END = 0xd7a3;
@@ -85,7 +80,6 @@ function movieRecord(raw, details = false, overviewLanguage = 'ko-KR') {
     tmdbRating: Number.isFinite(raw.vote_average) ? raw.vote_average : null,
     tmdbVoteCount: Number.isFinite(raw.vote_count) ? raw.vote_count : 0,
     tmdbUrl: `https://www.themoviedb.org/movie/${id}`,
-    wikidataId: /^Q[1-9]\d*$/.test(raw.external_ids?.wikidata_id || '') ? raw.external_ids.wikidata_id : null,
   };
 }
 
@@ -252,10 +246,6 @@ function createTmdbService({ token = '', apiKey = '', requestJSON = upstreamJSON
         totalResults: raw.total_results || 0,
       };
     },
-    async search(query, page = 1) {
-      const raw = await request('/search/movie', { query, language: 'ko-KR', include_adult: false, page });
-      return { results: (raw.results || []).filter((m) => !m.adult && Number.isSafeInteger(m.id) && m.id > 0).map((m) => movieRecord(m)), page: raw.page || page, totalPages: Math.min(500, raw.total_pages || 0), totalResults: raw.total_results || 0 };
-    },
     async movie(id) {
       let raw = await request(`/movie/${id}`, { language: 'ko-KR', append_to_response: 'credits,external_ids' });
       if (raw.adult) throw new ApiError(404, 'MOVIE_NOT_FOUND', '표시할 수 없는 작품입니다.');
@@ -341,24 +331,6 @@ function createTmdbService({ token = '', apiKey = '', requestJSON = upstreamJSON
       }).slice(0, 10).map((m) => searchRecord(m, 'tv'));
       return { tvId: String(id), results };
     },
-    async reviews(id, language, page = 1) {
-      const raw = await request(`/movie/${id}/reviews`, { language, page });
-      return {
-        movieId: String(id), language, page: raw.page || page,
-        totalPages: Math.min(500, raw.total_pages || 0), totalResults: raw.total_results || 0,
-        results: (raw.results || []).map((r) => {
-          const rating = r.author_details?.rating;
-          const reviewId = String(r.id || '');
-          return {
-            id: reviewId, author: r.author_details?.name || r.author || r.author_details?.username || 'TMDB 이용자',
-            rating: typeof rating === 'number' && Number.isFinite(rating) && rating >= 0 && rating <= 10 ? rating : null,
-            content: typeof r.content === 'string' ? r.content : '', createdAt: r.created_at || '',
-            // 외부 응답의 임의 URL 대신 TMDB 도메인 원문 링크만 생성합니다.
-            url: /^[A-Za-z0-9]+$/.test(reviewId) ? `https://www.themoviedb.org/review/${reviewId}` : `https://www.themoviedb.org/movie/${id}/reviews`,
-          };
-        }),
-      };
-    },
   };
 }
 
@@ -387,12 +359,6 @@ function registerTmdbRoutes(app, { service } = {}) {
       }
     };
   }
-  app.get('/api/tmdb/status', route(async () => ({ configured: client.configured })));
-  app.get('/api/tmdb/search', route(async (req) => {
-    const query = req.query.query ?? req.query.q;
-    if (typeof query !== 'string' || !query.trim() || query.trim().length > 100) throw new ApiError(400, 'INVALID_QUERY', '검색어를 1~100자로 입력해 주세요.');
-    return client.search(query.trim(), pageNumber(req.query.page));
-  }));
   app.get('/api/tmdb/search-all', route(async (req) => {
     const query = req.query.query ?? req.query.q;
     if (typeof query !== 'string' || !query.trim() || query.trim().length > 100) throw new ApiError(400, 'INVALID_QUERY', '검색어를 1~100자로 입력해 주세요.');
@@ -402,7 +368,6 @@ function registerTmdbRoutes(app, { service } = {}) {
   app.get('/api/tmdb/movies/:id', route(async (req) => client.movie(positiveInteger(req.params.id, '영화 ID'))));
   app.get('/api/tmdb/tv/:id', route(async (req) => client.tv(positiveInteger(req.params.id, '시리즈 ID'))));
   app.get('/api/tmdb/tv/:id/related', route(async (req) => client.relatedTv(positiveInteger(req.params.id, '시리즈 ID'))));
-  app.get('/api/tmdb/movies/:id/reviews', route(async (req) => client.reviews(positiveInteger(req.params.id, '영화 ID'), reviewLanguage(req.query.language), pageNumber(req.query.page))));
   app.get('/api/tmdb/movies/:id/related', route(async (req) => {
     const id = positiveInteger(req.params.id, '영화 ID');
     const kind = req.query.kind === undefined ? 'similar' : req.query.kind;
@@ -413,4 +378,4 @@ function registerTmdbRoutes(app, { service } = {}) {
   return client;
 }
 
-module.exports = { nameVariants, ApiError, positiveInteger, pageNumber, reviewLanguage, movieRecord, tvRecord, searchRecord, upstreamJSON, createTmdbService, registerTmdbRoutes };
+module.exports = { nameVariants, ApiError, positiveInteger, pageNumber, movieRecord, tvRecord, searchRecord, upstreamJSON, createTmdbService, registerTmdbRoutes };

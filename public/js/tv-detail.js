@@ -1,5 +1,5 @@
 import { esc, detailUrl } from './utils.js';
-const root = document.getElementById('tv-root');
+const root = document.getElementById('root');
 const id = new URLSearchParams(window.location.search).get('tv');
 
 function renderMessage(message, isError = false) {

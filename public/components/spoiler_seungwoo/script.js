@@ -67,6 +67,7 @@ async function loadPopular() {
                 <span class="sp-pop-poster"><img src="${esc(item.poster)}" alt="" loading="lazy"><span class="sp-pop-lock">결말 포함</span></span>
                 <strong>${esc(item.title)}</strong>
             </button>`).join('');
+        if (!$('sp-card').hidden || $('sp-results').innerHTML.trim()) return;   // 이미 작품을 열었거나 검색했으면 표시 안 함
         $('sp-popular').hidden = false;
     } catch (e) { /* 순위를 못 불러오면 이 칸만 비워 둠 */ }
 }
