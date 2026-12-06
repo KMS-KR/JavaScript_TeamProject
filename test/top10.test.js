@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { createTop10Service, parseNetflixKorea, parseNetflixGlobal, parseTving, pickTmdbMatch, titleVariants } = require('../api_top10');
+const { createTop10Service, parseNetflixKorea, parseNetflixGlobal, parseTving, pickTmdbMatch, titleVariants } = require('../server/api_top10');
 
 const KR = [
   'country_name\tcountry_iso2\tweek\tcategory\tweekly_rank\tshow_title\tseason_title\tcumulative_weeks_in_top_10',

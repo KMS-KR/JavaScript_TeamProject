@@ -20,7 +20,6 @@
 .sw-poster { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--radius-md); background: var(--surface-2); }
 .sw-poster-empty { display: grid; place-items: center; background: linear-gradient(160deg, #2a3350, var(--surface-1)); }
 .sw-poster-empty span { font-size: 3rem; font-weight: 900; color: rgba(255, 255, 255, 0.75); }
-.sw-poster-empty.is-large span { font-size: 5rem; }
 .sw-poster-empty.is-small span { font-size: 1.6rem; }
 
 .sw-title { margin: 6px 0 4px; font-size: clamp(1.4rem, 3vw, 2rem); line-height: 1.25; font-weight: 900; word-break: keep-all; }

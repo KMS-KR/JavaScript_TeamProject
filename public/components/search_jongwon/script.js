@@ -1,4 +1,5 @@
 // 종원 - 해시태그 기반 태그 검색
+import { esc, detailUrl } from '/js/utils.js';
 import { PLATFORMS, TAG_GROUPS, CONTENTS as SAMPLE } from './data.js';
 import { renderPeople } from '/js/person-credits.js';
 
@@ -34,10 +35,6 @@ async function loadContents() {
 }
 
 // 글자 안의 < > 같은 기호가 태그로 해석되지 않게 바꿔주기 (외부 데이터라서 필요)
-function esc(text) {
-    return String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
 // ── 현재 선택 상태
 const state = {
     tags: {},          // 예: { genres: ['액션'], moods: [] ... }
@@ -150,11 +147,8 @@ async function searchServer(platforms) {
 }
 
 function detailHref(item) {
-    const id = Number(item.tmdbId);
-    if (!Number.isSafeInteger(id) || id <= 0) return null;
-    return item.type === '시리즈' || item.mediaType === 'tv'
-        ? `/community.html?tv=${id}`
-        : `/community.html?movie=${id}`;
+    const isTv = item.type === '시리즈' || item.mediaType === 'tv';
+    return detailUrl(isTv ? 'tv' : 'movie', item.tmdbId) || null;
 }
 
 // ── 검색 카드를 눌렀을 때 작품정보로 이동

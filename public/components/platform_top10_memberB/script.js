@@ -1,5 +1,6 @@
 // 홈 화면 순위: 서버(/api/top10)에서 받아 플랫폼마다 한 줄씩 보여주기
 // 넷플릭스는 영화 | 시리즈 전환, 티빙은 TOP 20 을 순서 그대로
+import { esc } from '/js/utils.js';
 const TYPES = [
     { id: 'movie', name: '영화' },
     { id: 'tv',    name: '시리즈' },
@@ -18,10 +19,6 @@ const GROUPS = [
 const ROW_NAMES = { 'netflix-kr': '한국', 'netflix-global': '글로벌' };   // 티빙은 줄이 하나라 이름 생략
 
 // 외부에서 받아온 글자가 태그로 해석되지 않게 바꿔주기
-function esc(text) {
-    return String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
 const dot = date => date.replaceAll('-', '.');
 
 // 기준 날짜: 넷플릭스는 한 주(월~일), 티빙은 수집한 날

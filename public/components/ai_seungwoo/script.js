@@ -6,6 +6,7 @@
 // 영화와 OTT 시리즈를 함께 추천합니다. 포스터·시즌 수·볼 수 있는 OTT 는 서버가 TMDB 에서 찾아 붙여 줍니다.
 // (TMDB 키가 없으면 OTT 배지는 종원 검색 데이터로 대신 찾아 붙입니다.)
 // 날씨·요일은 자동으로 채우고 사용자는 기분만 고르면 됩니다. (틀리면 "바꾸기"로 직접 고르기)
+import { esc, detailUrl } from '/js/utils.js';
 import { PLATFORMS, CONTENTS as SAMPLE } from '../search_jongwon/data.js';
 
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -38,10 +39,6 @@ let busy = false;
 const $ = id => document.getElementById(id);
 
 // 외부 데이터에 < > 같은 기호가 있어도 화면이 깨지지 않게
-function esc(v) {
-    return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
 // ── 포스터 & OTT 표시
 const platformOf = id => PLATFORMS.find(p => p.id === id);
 
@@ -73,8 +70,8 @@ function metaHtml(m) {
 }
 
 function detailLink(m, label = '작품 정보') {
-    if (!m.tmdbId) return '';
-    return `<a class="sw-link" href="/community.html?${m.type === 'tv' ? 'tv' : 'movie'}=${encodeURIComponent(m.tmdbId)}">${label} →</a>`;
+    const href = detailUrl(m.type, m.tmdbId);
+    return href ? `<a class="sw-link" href="${href}">${label} →</a>` : '';
 }
 
 // 볼 수 있는 OTT (TMDB → JustWatch 정보). 우리 사이트 OTT 는 한국어 이름 + 서비스 색 점으로

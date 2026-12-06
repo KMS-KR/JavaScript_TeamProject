@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const express = require('express');
-const { createTmdbService, registerTmdbRoutes } = require('../tmdb-api');
+const { createTmdbService, registerTmdbRoutes } = require('../server/tmdb-api');
 
 test('배우 이름을 검색하면 인물과 출연작(영화·시리즈)을 돌려준다', async t => {
   const service = createTmdbService({

@@ -3,6 +3,7 @@
 // 2) 줄거리 + 결말        GET /api/seungwoo/spoiler?type=movie|tv&tmdbId=...   (서버: api_seungwoo.js)
 // 시리즈는 시즌을 나누지 않고 작품 전체의 결말만 보여 줍니다. 국내 OTT 정보도 같이 보여 줍니다.
 // 줄거리와 결말은 처음에 흐리게(블러) 가려 두고, 버튼을 눌러야 보입니다.
+import { esc, detailUrl } from '/js/utils.js';
 
 const EXAMPLES = ['기생충', '인셉션', '식스 센스', '오징어 게임', '더 글로리', '브레이킹 배드'];
 const TYPE_LABEL = { movie: '영화', tv: '시리즈' };
@@ -12,9 +13,6 @@ const $ = id => document.getElementById(id);
 let requestNo = 0;   // 검색을 빠르게 여러 번 해도 마지막 결과만 그리기
 
 // 외부 데이터에 < > 같은 기호가 있어도 화면이 깨지지 않게
-function esc(v) {
-    return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
 const paragraphs = str => String(str || '').split('\n').map(s => s.trim()).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('');
 
 function posterHtml(movie) {
@@ -209,7 +207,7 @@ function renderCard(movie, data, notice) {
                 <h2 class="sp-title">${esc(movie.title)}${sub ? `<small>${esc(sub)}</small>` : ''}</h2>
                 ${movie.overview ? `<p class="sp-overview"><span>스포일러 없는 소개</span>${esc(movie.overview)}</p>` : ''}
                 ${providersHtml(data.providers)}
-                ${movie.type === 'movie' && movie.tmdbId ? `<a class="sp-detail-link" href="/community.html?movie=${encodeURIComponent(movie.tmdbId)}">작품 정보로 돌아가기</a>` : ''}
+                ${movie.type === 'movie' && movie.tmdbId ? `<a class="sp-detail-link" href="${detailUrl('movie', movie.tmdbId)}">작품 정보로 돌아가기</a>` : ''}
             </div>
         </div>
 

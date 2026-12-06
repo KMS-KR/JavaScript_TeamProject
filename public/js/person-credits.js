@@ -1,14 +1,11 @@
 // 배우·감독 이름으로 검색했을 때: 인물 카드 + 그 사람의 출연작(영화·시리즈) 목록
 // 태그 검색 화면과 작품 정보 화면이 함께 씁니다. 데이터: GET /api/tmdb/person/:id/credits
+import { esc, detailUrl } from './utils.js';
 let sequence = 0;
-
-function esc(value) {
-    return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
 
 function workCard(work) {
     const kind = work.mediaType === 'tv' ? 'tv' : 'movie';
-    const href = '/community.html?' + kind + '=' + encodeURIComponent(work.id);
+    const href = detailUrl(kind, work.id);
     return '<a class="pc-card" href="' + href + '">' +
         '<span class="pc-poster"><img src="' + esc(work.poster) + '" alt="' + esc(work.title) + ' 포스터" loading="lazy"><span class="pc-hover">작품 정보 보기</span></span>' +
         '<strong>' + esc(work.title) + '</strong>' +

@@ -9,7 +9,6 @@
 .hh-pick { margin: 0; font-size: 1.05rem; line-height: 1.6; color: #d9deea; word-break: keep-all; }
 .hh-pick strong { color: var(--text); }
 .hh-meta { margin: 8px 0 0; color: var(--text-muted); font-size: 0.8125rem; }
-.hh-hook { margin: 12px 0 0; max-width: 560px; color: #c3c9d6; font-size: 0.9375rem; line-height: 1.65; word-break: keep-all; }
 .hh-otts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 16px; }
 .hh-otts-label { color: var(--text-muted); font-size: 0.8125rem; font-weight: 700; margin-right: 2px; }
 .hh-otts .ott-badge { background: rgba(255, 255, 255, 0.1); }
@@ -36,7 +35,6 @@ a.hh-poster-link:focus-visible .hh-poster { outline: 2px solid var(--focus); out
     .hh-poster { transform: none; border-radius: 10px; box-shadow: none; }
     .hh-title { font-size: 1.35rem; margin: 10px 0 6px; }
     .hh-pick { font-size: 0.9375rem; }
-    .hh-hook { display: none; }
     .hh-actions { gap: 8px; margin-top: 14px; }
     .hh-actions .btn { height: 40px; padding: 0 14px; font-size: 0.875rem; }
     .hh-loading, .hh-empty { padding: 20px 16px; }

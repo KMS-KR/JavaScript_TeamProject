@@ -44,7 +44,7 @@
 - AI 추천: `components/ai_seungwoo/`(기분 카드, 자동 감지, 결과 배치)
 - 스포일러: `components/spoiler_seungwoo/`(인기 작품, 최근 검색)
 - 작품 정보: `public/js/community-search.js`(첫 화면 추천 5편), `public/js/tv-detail.js`(시리즈 상세 비슷한 시리즈)
-- 서버: `api_weather.js`(새, `GET /api/weather`), `tmdb-api.js`(`GET /api/tmdb/tv/:id/related`), `server.js`(날씨 연결, `PORT` 환경변수)
+- 서버: `server/api_weather.js`(새, `GET /api/weather`), `server/tmdb-api.js`(`GET /api/tmdb/tv/:id/related`), `server.js`(날씨 연결, `PORT` 환경변수)
 - 테스트: `test/weather.test.js`, `test/tmdb-tv-related.test.js` (`npm test` 10개 통과)
 
 ### 동작 방식 메모

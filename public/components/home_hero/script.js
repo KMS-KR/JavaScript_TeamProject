@@ -1,13 +1,10 @@
 // 홈 맨 위 히어로: 오늘의 AI 픽을 한 장으로 보여주기
 // 데이터는 승우 AI 추천이 쓰는 GET /api/seungwoo/today 를 그대로 씁니다. (AI 호출은 서버가 함)
+import { esc, detailUrl } from '/js/utils.js';
 const hero = document.getElementById('hh');
 
 // 우리 사이트가 색을 가진 OTT (서비스 색은 배지 안의 작은 점으로만 씁니다)
 const OTT_COLORS = { netflix: 'var(--ott-netflix)', tving: 'var(--ott-tving)', disney: 'var(--ott-disney)', wavve: 'var(--ott-wavve)', watcha: 'var(--ott-watcha)' };
-
-function esc(value) {
-    return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
 
 const SPARK = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.1 6.4L20.5 10l-6.4 2.1L12 18.5l-2.1-6.4L3.5 10l6.4-1.6L12 2z"/></svg>';
 
@@ -28,8 +25,7 @@ function watchLink(link) {
 
 function render(data) {
     const m = data.movie;
-    const kind = m.type === 'tv' ? 'tv' : 'movie';
-    const detail = m.tmdbId ? `/community.html?${kind}=${encodeURIComponent(m.tmdbId)}` : '';
+    const detail = detailUrl(m.type, m.tmdbId);
     const watch = watchLink(m.providers?.link);
     const meta = [m.type === 'tv' ? '시리즈' : '영화', m.year, ...(m.genres || []).slice(0, 3)].filter(Boolean).map(esc).join(' · ');
     const poster = m.poster
