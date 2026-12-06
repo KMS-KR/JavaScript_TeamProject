@@ -11,8 +11,7 @@ const PORT = process.env.PORT || 3000;
 
 // ── API (브라우저는 /api/... 로만 데이터를 요청합니다)
 require('./server/tmdb-api').registerTmdbRoutes(app);          // 작품 정보·검색·배우 출연작   /api/tmdb/*
-require('./server/spoiler-api').registerSpoilerRoutes(app);    // 작품 정보 페이지 스포일러   /api/spoilers/*
-app.use(express.json());   // 아래 API 들의 POST 본문(JSON) 읽기. 스포일러 API 는 자체 크기 제한을 쓰므로 그 뒤에 둠
+app.use(express.json());   // 아래 API 들의 POST 본문(JSON) 읽기
 require('./server/api_jongwon')(app);                          // 종원: 태그 검색             /api/jongwon/*
 const top10 = require('./server/api_top10').registerTop10Api(app); // 홈 넷플릭스·티빙 순위  /api/top10
 require('./server/api_weather')(app);                          // AI 추천용 서울 날씨         /api/weather

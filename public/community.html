@@ -19,50 +19,16 @@
     <!-- 헤더와 모바일 하단 탭바는 모든 페이지가 같은 모양이도록 site-nav.js 가 그려줍니다. -->
     <script src="/js/site-nav.js"></script>
     <div id="root"></div>
-    <div id="tv-root" hidden></div>
-    <script>
-      (function(){
-        try{
-          var p=new URLSearchParams(window.location.search);
-          var type=p.has('movie')?'movie':p.has('tv')?'tv':'';
-          var id=type?p.get(type):'';
-          if(type&&/^[1-9]\d{0,9}$/.test(id))localStorage.setItem('ottpia:last-viewed',JSON.stringify({type:type,id:id}));
-        }catch(e){}
-      })();
-    </script>
-    <noscript><p style="color:white;padding:24px">작품 정보와 스포일러 페이지를 사용하려면 JavaScript를 켜 주세요. 상단 메뉴로 홈/검색 페이지를 이용할 수 있어요.</p></noscript>
-    <script>
-      (function(){
-        var params=new URLSearchParams(window.location.search);
-        if(params.get('tab')!=='spoiler')return;
-        var target=new URL('/',window.location.origin);
-        var movieId=params.get('movie');
-        if(movieId&&/^[1-9]\d{0,9}$/.test(movieId))target.searchParams.set('movie',movieId);
-        target.hash='spoiler';
-        window.location.replace(target.href);
-      })();
-      document.getElementById('root').addEventListener('click',function(event){
-        var link=event.target.closest('a[href^="/spoilers.html"]');
-        if(!link)return;
-        event.preventDefault();
-        var source=new URL(link.href,window.location.origin);
-        var movieId=source.searchParams.get('movie')||new URLSearchParams(window.location.search).get('movie');
-        var target=new URL('/',window.location.origin);
-        if(movieId&&/^[1-9]\d{0,9}$/.test(movieId))target.searchParams.set('movie',movieId);
-        target.hash='spoiler';
-        window.location.assign(target.href);
-      });
-    </script>
+    <noscript><p style="color:white;padding:24px">작품 정보 페이지를 사용하려면 JavaScript를 켜 주세요.</p></noscript>
     <script type="module">
-      var params=new URLSearchParams(window.location.search);
-      if(params.has('tv')){
-        document.body.classList.add('oc-tv-detail-page');
-        import('/js/tv-detail.js');
-      }else if(!params.has('movie')&&params.get('tab')!=='talk'){
-        import('/js/community-search.js');
-      }else{
-        import('/js/community.js');
-      }
+      // 주소에 따라 화면 하나를 고릅니다.
+      //   /community.html            → 작품 검색 + 추천 (community-search.js)
+      //   /community.html?movie=ID   → 영화 상세 (movie-detail.js)
+      //   /community.html?tv=ID      → 시리즈 상세 (tv-detail.js)
+      const params = new URLSearchParams(window.location.search);
+      if (params.has('movie')) import('/js/movie-detail.js');
+      else if (params.has('tv')) import('/js/tv-detail.js');
+      else import('/js/community-search.js');
     </script>
   </body>
 </html>
