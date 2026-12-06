@@ -44,15 +44,20 @@
         </div>
     </section>
 
-    <!-- 2. 오늘의 AI 픽 -->
-    <section class="sw-section" aria-labelledby="sw-today-title">
+    <!-- 2. AI와 대화로 추천받기 (예전 "오늘의 AI 픽" 자리) -->
+    <section class="sw-section" aria-labelledby="sw-chat-title">
         <div class="sw-section-head">
-            <h2 class="sw-section-title" id="sw-today-title">오늘의 AI 픽</h2>
-            <p class="sw-section-sub" id="sw-today-date"></p>
+            <h2 class="sw-section-title" id="sw-chat-title">AI와 대화로 추천받기</h2>
+            <p class="sw-section-sub">보고 싶은 느낌을 편하게 말해 보세요. 마음에 안 들면 "다른 거"라고 하면 돼요.</p>
         </div>
-        <article class="sw-today" id="sw-today" aria-live="polite">
-            <div class="sw-loading">AI가 오늘의 작품을 고르는 중이에요...</div>
-        </article>
+        <div class="sw-chat">
+            <div class="sw-chat-log" id="sw-chat-log" role="log" aria-live="polite" aria-label="AI와의 대화"></div>
+            <div class="sw-chat-chips" id="sw-chat-chips"></div>
+            <form class="sw-chat-form" id="sw-chat-form" autocomplete="off">
+                <input type="text" id="sw-chat-input" maxlength="300" placeholder="예: 비 오는 날 혼자 보기 좋은 잔잔한 영화" aria-label="AI에게 보낼 메시지">
+                <button type="submit" class="btn btn-primary" id="sw-chat-send">보내기</button>
+            </form>
+        </div>
     </section>
 
     <p class="sw-foot" id="sw-foot"></p>

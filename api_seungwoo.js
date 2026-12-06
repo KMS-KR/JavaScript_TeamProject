@@ -1,7 +1,7 @@
 // 승우: AI 추천 탭 서버 API (Google Gemini API 사용)
 //
 //  1) 오늘의 AI 픽     GET  /api/seungwoo/today?date=2026-11-14
-//     → 요일별 테마에 맞는 영화 또는 OTT 시리즈 한 편 + 상세 추천 이유 (하루에 한 번만 AI 호출, 나머지는 저장된 값)
+//     → 요일별 테마에 맞는 영화 또는 OTT 시리즈 한 편 + 상세 추천 이유 (하루에 한 번만 정해서 .cache/today.json 에 저장 → 새로고침·서버 재시작해도 그날은 같은 작품)
 //  2) 상황별 큐레이션  POST /api/seungwoo/curate  { weather, day, mood, hour, ott, catalog }
 //     → 날씨·요일·기분을 분석해서 메인 추천 1편 + 대안 2편 (영화 + 시리즈)
 //     → ott 를 고르면(netflix, tving, disney, wavve, watcha) 그 OTT 에서 볼 수 있는 작품만 (TMDB 로 확인)
@@ -18,6 +18,9 @@
 //     GEMINI_API_KEY=발급받은키
 //     GEMINI_MODEL=gemini-3.5-flash-lite      ← 생략하면 이 모델
 // 키가 없거나 Gemini 호출이 실패하면 아래 BASIC_MOVIES·BASIC_SERIES 로 규칙 기반 추천을 대신 보여줍니다.
+
+const nodeFs = require('fs');
+const nodePath = require('path');
 
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const apiKey = () => (process.env.GEMINI_API_KEY || '').trim();
@@ -327,8 +330,30 @@ const TODAY_SCHEMA = {
     required: [...WORK_REQUIRED, 'hook', 'whyToday', 'watchPoint', 'forWhom'],
 };
 
-const todayCache = new Map();   // 날짜 → 결과 (하루에 AI는 한 번만 호출)
-const recentPicks = [];         // 최근 추천한 제목 (겹치지 않게)
+// 오늘의 픽은 하루에 한 번만 정하고 .cache/today.json 에 저장합니다.
+//  → 새로고침, 서버 재시작, 여러 사람이 접속해도 그날은 항상 같은 작품이 나옵니다.
+const TODAY_FILE = process.env.TODAY_CACHE_FILE || nodePath.join(__dirname, '.cache', 'today.json');
+const TODAY_KEEP = 14;   // 최근 14일치만 보관 (겹치지 않게 피하는 용도)
+
+function loadTodayStore() {
+    try {
+        const saved = JSON.parse(nodeFs.readFileSync(TODAY_FILE, 'utf8'));
+        return saved && typeof saved === 'object' && !Array.isArray(saved) ? Object.entries(saved) : [];
+    } catch (e) { return []; }   // 파일이 없거나 깨졌으면 새로 시작
+}
+
+const todayCache = new Map(loadTodayStore().filter(([, r]) => r && r.movie && r.movie.title));   // 날짜 → 그날의 픽
+const recentPicks = [...todayCache.values()].map(r => r.movie.title).slice(-TODAY_KEEP);   // 최근 추천한 제목 (겹치지 않게)
+const todayInFlight = new Map();   // 같은 날 동시에 들어온 요청은 한 번만 만들어서 나눠 가짐
+
+function saveTodayStore() {
+    while (todayCache.size > TODAY_KEEP) todayCache.delete(todayCache.keys().next().value);
+    try {
+        nodeFs.mkdirSync(nodePath.dirname(TODAY_FILE), { recursive: true });
+        nodeFs.writeFileSync(TODAY_FILE + '.tmp', JSON.stringify(Object.fromEntries(todayCache)));
+        nodeFs.renameSync(TODAY_FILE + '.tmp', TODAY_FILE);   // 쓰는 도중 꺼져도 파일이 깨지지 않게
+    } catch (e) { console.error('[승우 AI] 오늘의 픽 저장 실패:', e.message); }
+}
 
 function basicToday(date, theme) {
     const recent = new Set(recentPicks);
@@ -347,10 +372,18 @@ function basicToday(date, theme) {
 }
 
 async function getToday(dateStr) {
-    const date = parseDate(dateStr);
+    let date = parseDate(dateStr);
+    // 이상한 날짜(아주 먼 과거·미래)로 저장 칸이 채워지지 않게, 서버 날짜에서 이틀 넘게 벗어나면 오늘로 봄
+    if (Math.abs(date.getTime() - Date.now()) > 2 * 86400000) date = parseDate('');
     const key = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
     if (todayCache.has(key)) return todayCache.get(key);
+    if (todayInFlight.has(key)) return todayInFlight.get(key);
+    const job = buildToday(date, key).finally(() => todayInFlight.delete(key));
+    todayInFlight.set(key, job);
+    return job;
+}
 
+async function buildToday(date, key) {
     const theme = themeOf(date);
     const label = `${date.getMonth() + 1}월 ${date.getDate()}일 ${DAYS[date.getDay()]}요일`;
     let movie, source = 'basic', notice = '';
@@ -378,12 +411,11 @@ ${recentPicks.length ? `최근에 이미 추천한 작품은 빼 줘: ${recentPi
             watchPoint: text(movie.watchPoint, 500), forWhom: text(movie.forWhom, 300),
         },
     };
-    // AI가 성공했을 때만 하루 동안 저장 (실패했으면 다음 접속 때 다시 시도)
-    if (source === 'gemini') {
-        todayCache.set(key, result);
-        recentPicks.push(result.movie.title);
-        if (recentPicks.length > 14) recentPicks.shift();
-    }
+    // AI 성공 여부와 상관없이 그날의 픽으로 확정해서 저장 (그날은 계속 같은 작품)
+    todayCache.set(key, result);
+    recentPicks.push(result.movie.title);
+    if (recentPicks.length > TODAY_KEEP) recentPicks.shift();
+    saveTodayStore();
     return result;
 }
 
@@ -557,10 +589,11 @@ const CHAT_SCHEMA = {
             items: {
                 type: 'object',
                 properties: {
+                    type: { type: 'string', enum: ['movie', 'tv'], description: 'movie = 영화, tv = 시리즈' },
                     title: { type: 'string' }, originalTitle: { type: 'string' }, year: { type: 'integer' },
                     reason: { type: 'string', description: '사용자가 말한 조건과 연결한 추천 이유 1문장' },
                 },
-                required: ['title', 'originalTitle', 'year', 'reason'],
+                required: ['type', 'title', 'originalTitle', 'year', 'reason'],
             },
         },
         chips: { type: 'array', items: { type: 'string' }, description: '사용자가 눌러서 바로 보낼 짧은 답장 예시 2~4개' },
@@ -571,6 +604,7 @@ const CHAT_SCHEMA = {
 const CHAT_RULES = `${SYSTEM}
 대화 규칙:
 - 사용자의 말에서 원하는 분위기, 장르, 싫은 것, 같이 보는 사람, 볼 시간 등을 파악해서 추천해.
+- 영화와 OTT 시리즈 모두 추천할 수 있고, 각 작품의 type 을 정확히 적어.
 - 한 번에 1~3편을 추천하고, 이 대화에서 이미 추천한 영화는 사용자가 원하지 않는 한 다시 추천하지 마.
 - 인사나 잡담처럼 추천할 상황이 아니면 picks 는 빈 배열로 두고, 취향을 묻는 질문을 reply 에 넣어.
 - 영화 추천과 관계없는 요청(숙제, 코딩 등)은 정중히 거절하고 영화 이야기로 돌아와.`;
@@ -668,10 +702,24 @@ async function getJson(url, headers = {}, ms = 15000) {
     }
 }
 
-const wikiJson = (host, params) => {
+// 위키 API 는 오류가 나도 HTTP 200 + {"error":{...}} 로 답할 때가 있어서(예: maxlag), 오류면 잠깐 쉬고 다시 시도하고,
+// 그래도 안 되면 예외를 던집니다. (조용히 넘기면 "줄거리를 찾지 못했어요"로 잘못 보임)
+const wikiJson = async (host, params) => {
     const url = new URL(`https://${host}/w/api.php`);
     for (const [k, v] of Object.entries({ format: 'json', ...params })) url.searchParams.set(k, v);
-    return getJson(url, { 'User-Agent': WIKI_UA, 'Api-User-Agent': WIKI_UA });
+    let lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+            const data = await getJson(url, { 'User-Agent': WIKI_UA, 'Api-User-Agent': WIKI_UA });
+            if (!data.error) return data;
+            lastError = Object.assign(new Error(`위키 API 오류 (${data.error.code})`), { status: 503 });
+        } catch (e) {
+            if (e.status && e.status < 500 && e.status !== 429) throw e;   // 잘못된 요청 등은 다시 해도 소용없음
+            lastError = e;
+        }
+        if (attempt < 2) await wait(1000 * (attempt + 1));
+    }
+    throw lastError;
 };
 
 // TMDB 호출 (키가 없으면 null)
@@ -748,8 +796,8 @@ async function tmdbWork(type, id) {
 async function wikidataEntities(ids) {
     const data = await wikiJson('www.wikidata.org', {
         action: 'wbgetentities', ids: ids.join('|'), props: 'sitelinks|claims|labels',
-        sitefilter: 'kowiki|enwiki', languages: 'ko|en', maxlag: 5,
-    });
+        sitefilter: 'kowiki|enwiki', languages: 'ko|en',
+    });   // maxlag 는 쓰지 않음: 읽기 요청인데 위키데이터 쿼리서비스가 밀리면(수 분~수 시간) 계속 거절당함
     return data.entities || {};
 }
 
@@ -952,12 +1000,19 @@ module.exports = function registerSeungwooApi(app) {
         const messages = cleanMessages(req.body?.messages);
         if (!messages) return res.status(400).json({ message: '보낼 메시지가 없어요.' });
         const r = await chat(messages);
+        const rawPicks = (Array.isArray(r.picks) ? r.picks : []).slice(0, 3).map(p => ({
+            type: p.type === 'tv' ? 'tv' : 'movie',
+            title: text(p.title, 80), originalTitle: text(p.originalTitle, 120),
+            year: Number(p.year) || null, reason: text(p.reason),
+        }));
+        // 포스터·볼 수 있는 OTT·작품 정보 링크를 TMDB 에서 찾아 붙임 (실패해도 추천 자체는 그대로)
+        const picks = await Promise.all(rawPicks.map(async p => {
+            const w = cleanWork(await enrich(p));
+            return { ...w, title: p.title, originalTitle: p.originalTitle, year: p.year, reason: p.reason };
+        }));
         res.json({
             source: r.source, notice: r.notice || '', reply: text(r.reply, 600),
-            picks: (Array.isArray(r.picks) ? r.picks : []).slice(0, 3).map(p => ({
-                title: text(p.title, 80), originalTitle: text(p.originalTitle, 120),
-                year: Number(p.year) || null, reason: text(p.reason),
-            })),
+            picks,
             chips: (Array.isArray(r.chips) ? r.chips : []).slice(0, 4).map(c => text(c, 40)),
         });
     });
@@ -992,6 +1047,6 @@ module.exports = function registerSeungwooApi(app) {
     });
 
     console.log(apiKey()
-        ? `🤖 AI 추천(승우): Gemini 연결 준비 완료 (모델: ${model()})`
+        ? `🤖 AI 추천: Gemini 연결 준비 완료 (모델: ${model()})`
         : 'ℹ️  GEMINI_API_KEY가 없어서 AI 추천은 기본 모드로 동작합니다. (.env 파일 확인)');
 };
