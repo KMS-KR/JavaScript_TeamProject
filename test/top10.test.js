@@ -1,6 +1,9 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const test = require('node:test');
 const { createTop10Service, parseNetflixKorea, parseNetflixGlobal, parseTving, pickTmdbMatch, titleVariants } = require('../server/api_top10');
 
@@ -75,7 +78,7 @@ test('Missing data falls back to Wikipedia, then a title-only card; rankings are
       ? [{ index: 1, pageid: 7, title: 'First (film)', description: '2026 film', thumbnail: { source: 'https://upload.wikimedia.org/p.jpg' } }]
       : [] } });
   };
-  const service = createTop10Service({ fetchImpl, env: { TMDB_API_KEY: 'test' }, cacheFile: null, now: () => time, wikiGap: 0 });
+  const service = createTop10Service({ fetchImpl, env: { TMDB_API_KEY: 'test' }, cacheFile: null, backupFile: null, now: () => time, wikiGap: 0 });
 
   const [korea, , tving] = await service.getAll();
   assert.equal(korea.movie[0].source, 'wikipedia');
@@ -90,4 +93,19 @@ test('Missing data falls back to Wikipedia, then a title-only card; rankings are
   time += 25 * 60 * 60 * 1000;
   await service.getAll();
   assert.equal(rankingCalls(), 6);
+});
+
+test('TVING uses the backup ranking when the live page is unavailable', async () => {
+  const backupFile = path.join(os.tmpdir(), `tving-backup-${process.pid}.json`);
+  fs.writeFileSync(backupFile, JSON.stringify({ fetchedAt: '2026-12-01T00:00:00.000Z', items: [{ rank: 1, title: '드라마', season: '', kind: 'tv', image: '' }] }));
+  const fetchImpl = async url => (String(url).includes('tving.com') ? new Response('<html></html>') : new Response('', { status: 500 }));
+  const service = createTop10Service({ fetchImpl, env: {}, cacheFile: null, backupFile, wikiGap: 0 });
+  try {
+    const [, , tving] = await service.getAll();
+    assert.equal(tving.error, undefined);
+    assert.equal(tving.items[0].title, '드라마');
+    assert.equal(tving.fetchedAt, '2026-12-01T00:00:00.000Z');
+  } finally {
+    fs.rmSync(backupFile, { force: true });
+  }
 });

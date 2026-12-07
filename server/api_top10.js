@@ -6,6 +6,8 @@
 //   - 넷플릭스 한국 / 글로벌 : 넷플릭스 Tudum 이 공개하는 주간 순위 파일(TSV)
 //   - 티빙                    : 티빙 첫 화면의 '오늘의 티빙 TOP 20'
 //   받아온 순위는 .cache/top10.json 에 저장하고, 24시간 안에는 다시 요청하지 않습니다.
+//   티빙은 해외 서버(배포 환경)에는 순위를 보여주지 않아서, 못 받으면 server/tving-backup.json 의
+//   예비 순위를 대신 씁니다. 예비 순위는 한국에 있는 PC 에서 npm run tving:backup 으로 갱신합니다.
 //
 // 썸네일·작품정보는 TMDB → 위키백과 → (둘 다 없으면) 제목만 있는 기본 카드 순서로 채웁니다.
 
@@ -15,6 +17,7 @@ const path = require('path');
 const NETFLIX_KR_URL = 'https://www.netflix.com/tudum/top10/data/all-weeks-countries.tsv';
 const NETFLIX_GLOBAL_URL = 'https://www.netflix.com/tudum/top10/data/all-weeks-global.tsv';
 const TVING_URL = 'https://www.tving.com/';
+const TVING_BACKUP = path.join(__dirname, 'tving-backup.json');
 
 const USER_AGENT = 'ott-class-project/1.0';
 const DAY = 24 * 60 * 60 * 1000;
@@ -309,7 +312,7 @@ const SOURCES = [
     { id: 'tving',          name: '티빙',            url: TVING_URL,          parse: parseTving,         language: 'ko-KR', lists: ['items'] },
 ];
 
-function createTop10Service({ fetchImpl = fetch, env = process.env, cacheFile = path.join(__dirname, '..', '.cache', 'top10.json'), now = Date.now, wikiGap = WIKI_GAP } = {}) {
+function createTop10Service({ fetchImpl = fetch, env = process.env, cacheFile = path.join(__dirname, '..', '.cache', 'top10.json'), backupFile = TVING_BACKUP, now = Date.now, wikiGap = WIKI_GAP } = {}) {
     const wiki = createWikiClient(fetchImpl, env, wikiGap, now);
     let store = null;                 // 파일에 저장하는 순위 원본
     let writing = Promise.resolve();
@@ -332,6 +335,17 @@ function createTop10Service({ fetchImpl = fetch, env = process.env, cacheFile = 
         return writing;
     }
 
+    // 티빙 예비 순위. 파일이 없거나 깨졌으면 빈 값
+    async function backup(source) {
+        if (source.id !== 'tving' || !backupFile) return {};
+        try {
+            const { fetchedAt, items } = JSON.parse(await fs.readFile(backupFile, 'utf8'));
+            return Array.isArray(items) && items.length ? { data: { items }, fetchedAt: Date.parse(fetchedAt) } : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
     async function ranking(source) {
         let saved = (await load())[source.id] || {};
         // 예전 형식으로 저장된 순위는 버리고 새로 받음
@@ -346,7 +360,8 @@ function createTop10Service({ fetchImpl = fetch, env = process.env, cacheFile = 
             store[source.id] = { data: source.parse(await res.text()), fetchedAt: now() };
         } catch (e) {
             console.error(`[TOP 10] ${source.name} 순위를 못 받았어요:`, e.message);
-            store[source.id] = { ...saved, failedAt: now() };   // 예전에 받은 게 있으면 그대로 씀
+            // 예전에 받은 게 있으면 그대로 쓰고, 없으면 예비 순위 사용
+            store[source.id] = { ...(saved.data ? saved : await backup(source)), failedAt: now() };
         }
         await save();
         return store[source.id];
@@ -399,4 +414,4 @@ function registerTop10Api(app, { service = createTop10Service() } = {}) {
     return service;
 }
 
-module.exports = { registerTop10Api, createTop10Service, parseNetflixKorea, parseNetflixGlobal, parseTving, pickTmdbMatch, titleVariants };
+module.exports = { registerTop10Api, createTop10Service, parseNetflixKorea, parseNetflixGlobal, parseTving, pickTmdbMatch, titleVariants, TVING_URL, TVING_BACKUP, USER_AGENT };
