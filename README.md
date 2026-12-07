@@ -10,6 +10,7 @@ npm install        # 처음 한 번 (라이브러리 설치)
 cp .env.example .env   # 키 값 채우기 (TMDB 키는 필수, Gemini 키는 선택)
 npm start          # http://localhost:3000
 npm test           # 서버 로직 테스트
+npm run tving:backup   # 티빙 예비 순위 갱신 (한국에서 실행 후 커밋)
 ```
 
 ## 전체 흐름
